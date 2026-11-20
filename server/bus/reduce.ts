@@ -1,5 +1,6 @@
 import type { CrewMember } from '../config.js';
-import type { BusEvent, CallupRec, DecisionRec, QuestionRec, RequestRec, Turn } from './types.js';
+import type { ArrivalRec, BusEvent, CallupRec, DecisionRec, QuestionRec, RequestRec, Turn } from './types.js';
+import { etaDecision } from './eta.js';
 
 /** misrouted: a decision for this REQ was recorded with a target other than the requester (the flow/LLM wrote the wrong ⟦key⟧). */
 export type ItemStatus = 'pending' | 'approved' | 'rejected' | 'forwarded' | 'answered' | 'misrouted';
@@ -12,7 +13,19 @@ export interface InboxItem {
   decision?: DecisionRec; delivered: boolean;
   /** Standby member suggested for a personnel request; null = role has no free standby. */
   suggestedReplacement?: string | null; replacesKey?: string;
+  /** v6 two-stage call-up (VOICE-COPY-v6 §7). Set once a replacement is approved. */
+  /** since = bus timestamp of the call-up (approval or call-up record); drives the 5-minute 'no answer' pill. */
+  callup?: { standbyKey: string; phase: CallupPhase; target: string; eta?: string; since?: string };
+  /** 'in_progress' = approved, waiting for the standby's arrival confirmation (inbox group "בתהליך"). */
+  group: 'pending' | 'in_progress' | 'done';
+  /** Standby members who declined this request's call-up: never suggested again. */
+  declinedBy: string[];
+  /** The 'אישור הגעה' decision that tells the requester (only after callup_confirmed). */
+  arrivalDecision?: DecisionRec;
+  /** Synthetic open question about a late / unclear arrival; etaFor = the request it belongs to. */
+  etaFor?: string; lateEta?: { eta: string; target: string; standbyKey: string };
 }
+export type CallupPhase = 'callup_pending' | 'late' | 'unclear' | 'callup_confirmed';
 export interface CrewState {
   member: CrewMember; status: CrewStatus; onHold: boolean; activeCalls: number;
   /** An open call with no briefing record for this key since it started: identification not proven by the channel. */
@@ -20,9 +33,12 @@ export interface CrewState {
   topics: { name: string; covered: boolean }[]; turns: number; lastTurnAt?: string;
   etaMin?: number; flags: string[];
 }
-export interface StandbyState { member: CrewMember; status: StandbyStatus; replacesKey?: string; called: boolean; callup?: CallupRec; awaitingId: boolean }
+export interface StandbyState { member: CrewMember; status: StandbyStatus; replacesKey?: string; called: boolean; callup?: CallupRec; awaitingId: boolean;
+  /** Bus time of this standby's latest briefing-channel record (a call that reached the agent). */
+  lastTurnAt?: string;
+  arrival?: { phase: CallupPhase; eta?: string; target: string }; declined: boolean }
 export interface SystemEvent { kind: 'system'; id: string; at: string; crewKey: string; text: string }
-export type LogEntry = Turn | RequestRec | QuestionRec | DecisionRec | CallupRec | SystemEvent;
+export type LogEntry = Turn | RequestRec | QuestionRec | DecisionRec | CallupRec | ArrivalRec | SystemEvent;
 export interface Readiness {
   briefed: number; total: number; inCall: number; pending: number;
   level: 'ok' | 'risk' | 'no_go'; reasons: string[]; notBriefed: string[]; urgentNotBriefed?: { key: string; etaMin: number };
@@ -46,6 +62,9 @@ const statusOf = (s: string): ItemStatus =>
   /אושר/.test(s) ? 'approved' : /נדח/.test(s) ? 'rejected' : /הועבר|העבר/.test(s) ? 'forwarded' : /נענ/.test(s) ? 'answered' : 'pending';
 const lastName = (m: CrewMember) => m.name.split(' ').slice(-1)[0];
 const firstName = (m: CrewMember) => m.name.split(' ').slice(1, 2)[0] ?? m.name;
+import { gw } from './gender.js';
+const HHMM = /([0-9]{2}:[0-9]{2})/;
+const ACCEPTED = /המפקד אישר הגעה ב[־-]?\s*([0-9]{2}:[0-9]{2})/;
 
 export function reduce(roster: CrewMember[], events: BusEvent[], extras: Extras | Set<string> = {}): ConsoleState {
   const ex: Extras = extras instanceof Set ? { calls: [...extras].map(k => ({ crewKey: k, mode: 'briefing', onHold: false })) } : extras;
@@ -56,7 +75,7 @@ export function reduce(roster: CrewMember[], events: BusEvent[], extras: Extras 
     topics: TOPICS.map(([name]) => ({ name, covered: false })),
     etaMin: m.etaMin === undefined ? undefined : Math.max(0, m.etaMin - elapsed),
   } as CrewState]));
-  const standby = new Map(roster.filter(m => m.standby).map(m => [m.key, { member: m, status: 'available', called: false, awaitingId: false } as StandbyState]));
+  const standby = new Map(roster.filter(m => m.standby).map(m => [m.key, { member: m, status: 'available', called: false, awaitingId: false, declined: false } as StandbyState]));
   const inbox = new Map<string, InboxItem>();
   const orphans: DecisionRec[] = [];
   const log: LogEntry[] = [];
@@ -68,19 +87,19 @@ export function reduce(roster: CrewMember[], events: BusEvent[], extras: Extras 
       lastTurn.set(e.crewKey, e.at);
       const c = crew.get(e.crewKey);
       const s = standby.get(e.crewKey);
-      if (s) { if (s.callup || s.status === 'assigned') s.called = true; continue; } // a pre-callup chat is not a call-up
+      if (s) { s.lastTurnAt = e.at; if (s.callup || s.status === 'assigned') s.called = true; continue; } // a pre-callup chat is not a call-up
       if (!c) continue;
       c.turns++; c.lastTurnAt = e.at;
       if (c.status === 'not_called') c.status = 'in_call';
       for (const t of c.topics) { const re = TOPICS.find(([n]) => n === t.name)![1]; if (re.test(e.question)) t.covered = true; }
       if (c.topics.find(t => t.name === 'סיכום')!.covered && c.status !== 'replaced') c.status = 'briefed';
-      if (/אובך/.test(e.answer) && !c.flags.includes('אובך 07:15')) c.flags.push('אובך 07:15');
+      if (/אובך/.test(e.answer) && !c.flags.includes('אובך 19:15')) c.flags.push('אובך 19:15');
       // Delivery: the agent relays a decision to its target in that person's next turn.
       if (/עדכון מעמדת הפיקוד/.test(e.answer))
-        for (const i of inbox.values()) if (i.crewKey === e.crewKey && i.decision && !i.delivered) i.delivered = true;
+        for (const i of inbox.values()) if (i.crewKey === e.crewKey && i.decision && !i.delivered && (!i.callup || i.arrivalDecision)) i.delivered = true;
     } else if (e.kind === 'request' || e.kind === 'question') {
       const item: InboxItem = {
-        id: e.id, kind: e.kind, at: e.at, crewKey: e.crewKey, text: e.text, status: 'pending', delivered: false,
+        id: e.id, kind: e.kind, at: e.at, crewKey: e.crewKey, text: e.text, status: 'pending', delivered: false, group: 'pending', declinedBy: [],
         type: e.kind === 'request' ? e.type : '', urgency: e.kind === 'request' ? e.urgency : '',
       };
       if (e.kind === 'request' && /כוח אדם|החלפ|חילוף|מחליף/.test(e.type + e.text)) {
@@ -101,7 +120,34 @@ export function reduce(roster: CrewMember[], events: BusEvent[], extras: Extras 
         sb.replacesKey = item?.replacesKey ?? roster.find(m => !m.standby && e.replaces.includes(lastName(m)))?.key;
         const r = sb.replacesKey ? crew.get(sb.replacesKey) : undefined;
         if (r) r.status = 'replaced';
+        if (item) {
+          const acc = e.note.match(ACCEPTED);
+          item.callup = acc ? { standbyKey: e.crewKey, phase: 'callup_confirmed', target: item.callup?.target ?? e.reportAt, eta: acc[1], since: item.callup?.since ?? e.at }
+            : { standbyKey: e.crewKey, phase: item.callup?.phase ?? 'callup_pending', target: e.reportAt || item.callup?.target || sb.member.availableAt || '', eta: item.callup?.eta, since: item.callup?.since ?? e.at };
+        }
       }
+    } else if (e.kind === 'arrival') {
+      // Only the called standby's own record counts, and it binds to HER open call-up (the line's REQ is not trusted).
+      const sb = standby.get(e.crewKey);
+      const item = [...inbox.values()].reverse().find(i => i.callup?.standbyKey === e.crewKey && i.callup.phase !== 'callup_confirmed');
+      if (!sb || !item?.callup) continue;
+      const c = item.callup;
+      // The time decides (deterministic vs the target); the agent's label is used only for refusal. Anything else is unclear.
+      const d = /^[0-9]{1,2}:[0-9]{2}$/.test(e.eta ?? '') ? etaDecision(e.eta!, c.target)
+        : /סירב/.test(e.status) ? { action: 'callup_declined' as const } : { action: 'unclear' as const };
+      if (d.action === 'callup_confirmed') { c.phase = 'callup_confirmed'; c.eta = d.arrival; }
+      else if (d.action === 'late_question') { c.phase = 'late'; c.eta = d.arrival; }
+      else if (d.action === 'callup_declined') {
+        // Refusal returns the request to the command inbox; the standby is free again but never suggested for it again.
+        item.declinedBy.push(e.crewKey); item.callup = undefined; item.status = 'pending'; item.decision = undefined;
+        sb.status = 'available'; sb.callup = undefined; sb.called = false; sb.declined = true;
+        const r = item.replacesKey ? crew.get(item.replacesKey) : undefined;
+        if (r && r.status === 'replaced') r.status = r.turns ? 'in_call' : 'not_called';
+        sb.replacesKey = undefined;
+        const role = item.replacesKey ? byKey.get(item.replacesKey)?.role : undefined;
+        const free = [...standby.values()].find(s => s.member.role === role && s.status === 'available' && !item.declinedBy.includes(s.member.key));
+        item.suggestedReplacement = role ? (free?.member.key ?? null) : item.suggestedReplacement;
+      } else if (c.phase !== 'late') c.phase = 'unclear';
     } else {
       const item = e.reqId ? inbox.get(e.reqId) : undefined;
       if (!item) { orphans.push(e); continue; }
@@ -112,10 +158,16 @@ export function reduce(roster: CrewMember[], events: BusEvent[], extras: Extras 
         if (!item.decision || item.status === 'misrouted') { item.status = 'misrouted'; item.decision = { ...e, status: 'יעד שגוי' }; }
         continue;
       }
+      if (/אישור הגעה/.test(e.status)) {
+        item.arrivalDecision = e;
+        if (item.callup) { item.callup.phase = 'callup_confirmed'; item.callup.eta = e.note.match(HHMM)?.[1] ?? item.callup.eta; }
+        continue;
+      }
       item.status = statusOf(e.status); item.decision = e;
       if (item.status === 'approved' && item.suggestedReplacement) {
         const s = standby.get(item.suggestedReplacement);
         if (s && !s.callup) { s.status = 'assigned'; s.replacesKey = item.replacesKey; }
+        if (s && !item.callup) item.callup = { standbyKey: s.member.key, phase: 'callup_pending', target: s.member.availableAt ?? '', since: e.at };
         const r = item.replacesKey ? crew.get(item.replacesKey) : undefined;
         if (r) r.status = 'replaced';
       }
@@ -134,6 +186,18 @@ export function reduce(roster: CrewMember[], events: BusEvent[], extras: Extras 
   }
   for (const s of standby.values()) if (s.called && s.status !== 'in_callup') s.status = s.status === 'assigned' || s.replacesKey ? 'called' : s.status;
   for (const se of ex.system ?? []) log.push(se);
+  for (const i of [...inbox.values()]) {
+    const c = i.callup;
+    i.group = c && c.phase !== 'callup_confirmed' && i.status === 'approved' ? 'in_progress' : i.status === 'pending' || i.status === 'misrouted' ? 'pending' : 'done';
+    if (c) { const s = standby.get(c.standbyKey); if (s) s.arrival = { phase: c.phase, eta: c.eta, target: c.target }; }
+    if (c && i.group === 'in_progress' && (c.phase === 'late' || c.phase === 'unclear')) {
+      const m = byKey.get(c.standbyKey); const nm = m?.name.split(' ').slice(1).join(' ') || c.standbyKey;
+      inbox.set(`${i.id}~ETA`, { id: `${i.id}~ETA`, kind: 'question', at: i.decision?.at ?? i.at, crewKey: c.standbyKey, type: '', urgency: 'גבוהה',
+        text: c.phase === 'late' ? gw(m?.name ?? '', `${nm} יכולה רק ב־${c.eta}`, `${nm} יכול רק ב־${c.eta}`, `${nm}: הגעה אפשרית רק ב־${c.eta}`) + ` (יעד ${c.target})` : `${nm}: לא התקבלה שעת הגעה ברורה (יעד ${c.target})`,
+        status: 'pending', delivered: false, group: 'pending', declinedBy: [], etaFor: i.id,
+        lateEta: c.phase === 'late' && c.eta ? { eta: c.eta, target: c.target, standbyKey: c.standbyKey } : undefined });
+    }
+  }
   log.sort((a, b) => a.at.localeCompare(b.at));
 
   const active = [...crew.values()].filter(c => c.member.role !== 'commander' && c.status !== 'replaced');
@@ -146,8 +210,10 @@ export function reduce(roster: CrewMember[], events: BusEvent[], extras: Extras 
   const misrouted = [...inbox.values()].filter(i => i.status === 'misrouted');
   for (const i of misrouted) reasons.push(`החלטה נרשמה עם יעד שגוי (${i.decision!.crewKey}) ל${byKey.get(i.crewKey)?.name ?? i.crewKey}`);
   for (const i of pending) reasons.push(`${i.kind === 'request' ? 'בקשה' : 'שאלה'} פתוחה מ${byKey.get(i.crewKey)?.name ?? i.crewKey}`);
-  if (urgent) reasons.push(`${urgent.member.name} מגיע בעוד ${urgent.etaMin} ד׳ וטרם תודרך`);
-  const level: Readiness['level'] = shortage.length ? 'no_go' : pending.length || misrouted.length || urgent ? 'risk' : 'ok';
+  const inProgress = [...inbox.values()].filter(i => i.group === 'in_progress');
+  for (const i of inProgress) reasons.push(`ממתין לאישור הגעה: ${byKey.get(i.callup!.standbyKey)?.name ?? i.callup!.standbyKey}`);
+  if (urgent) reasons.push(gw(urgent.member.name, `${urgent.member.name} מגיעה בעוד ${urgent.etaMin} ד׳ וטרם תודרכה`, `${urgent.member.name} מגיע בעוד ${urgent.etaMin} ד׳ וטרם תודרך`, `${urgent.member.name}: הגעה בעוד ${urgent.etaMin} ד׳, עדיין בלי תדריך`));
+  const level: Readiness['level'] = shortage.length ? 'no_go' : pending.length || misrouted.length || urgent || inProgress.length ? 'risk' : 'ok';
 
   const all = [...inbox.values()].reverse(); // newest first
   return {

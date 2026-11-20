@@ -61,6 +61,16 @@ export function commanderSentence(reqId: string, action: 'approve' | 'reject' | 
     case 'answer': return `תשובה לשאלה ${t}: ${note}`;
   }
 }
+
+/** v6 arrival sentences (flow prompt rule 15). The ETA is validated HH:MM; the name comes from the roster, never free text.
+ *  arrival_confirmed: the standby confirmed on time -> decision 'אישור הגעה' to the requester only.
+ *  accept_eta: the commander accepts a late ETA -> the same decision + a call-up line that tells the standby. */
+export function arrivalSentence(reqId: string, kind: 'arrival_confirmed' | 'accept_eta', name: string, eta: string, targetKey: string, g: 'f' | 'm' | 'n') {
+  if (!/^[A-Z]+-[0-9]+$/.test(targetKey)) throw new Error('bad target key');
+  if (!/^REQ-[0-9]+$/.test(reqId) || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(eta)) throw new Error('bad arrival');
+  const base = `אישור הגעה על ⟪${reqId}⟫ של ⟦${targetKey}⟧: ${g === 'f' ? `${name} מגיעה` : g === 'm' ? `${name} מגיע` : `${name}, הגעה`} ב־${eta}.`;
+  return kind === 'accept_eta' ? `${base} המפקד מאשר הגעה מאוחרת.` : base;
+}
 export { sleep };
 
 const TEST_ORG = '49e62455-65ad-442f-9a39-7cbf737d7b26';

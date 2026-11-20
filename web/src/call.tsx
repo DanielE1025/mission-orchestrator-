@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack } from 'livekit-client';
 import { redactCodes } from '../../server/bus/parse';
 import { roleOf, t } from './he';
+import { createMicGate, type MicGate } from './micgate';
+import { MuteButton } from './mutebutton';
 import './fonts.css';
 import './styles.css';
 
@@ -34,6 +36,9 @@ function Call() {
   const [err, setErr] = useState<string | null>(null);
   const room = useRef<Room | null>(null);
   const prebound = useRef(false);
+  const gate = useRef<MicGate | null>(null);
+  const [micGate, setMicGate] = useState(true); // §8: closed until the gate opens
+  const [micMsg, setMicMsg] = useState('');
 
   // 1. resolve the opaque id (the console registers it right after window.open; retry briefly)
   useEffect(() => {
@@ -59,14 +64,21 @@ function Call() {
     mic.postMessage({ take: callId });
     mic.onmessage = e => { if (e.data?.take && e.data.take !== callId) { setOnHold(true); void room.current?.localParticipant.setMicrophoneEnabled(false); } };
   }, [info]);
-  const takeBack = () => { mic.postMessage({ take: callId }); setOnHold(false); if (!muted && prebound.current) void room.current?.localParticipant.setMicrophoneEnabled(true); };
+  const takeBack = () => { mic.postMessage({ take: callId }); setOnHold(false); if (!muted && gate.current?.isOpen()) void room.current?.localParticipant.setMicrophoneEnabled(true); };
 
   // 3. thinking > 12 s → "slow"
   useEffect(() => { setSlow(false); if (phase !== 'thinking') return; const h = setTimeout(() => setSlow(true), 12000); return () => clearTimeout(h); }, [phase]);
 
   // 4. LiveKit voice
   const connect = useCallback(async (i: Info) => {
-    setErr(null); setLines([]); prebound.current = false; setPhase('connecting');
+    setErr(null); setLines([]); prebound.current = false; setPhase('connecting'); setMicGate(true); setMicMsg('');
+    gate.current?.dispose();
+    const openMic = async () => {
+      try { if (!onHoldRef.current && !mutedRef.current) await rm.localParticipant.setMicrophoneEnabled(true); } catch { setErr('אין גישה למיקרופון.'); setPhase('error'); return; }
+      setMicGate(false); setMicMsg(t('call.mic_open')); // one polite announcement; focus does not move
+      setPhase(p => (p === 'mic_permission' || p === 'prebinding' || p === 'connecting' ? 'listening' : p));
+    };
+    const g = createMicGate(() => { void openMic(); }); gate.current = g;
     const r = await api(`/api/calls/${callId}/token`, 'POST', {}).catch(() => null);
     if (!r?.ok) { setErr('לא ניתן לפתוח ערוץ קול.'); setPhase('error'); return; }
     const { token, ws_url } = await r.json() as { token: string; ws_url: string };
@@ -77,6 +89,7 @@ function Call() {
     // Agent turns only. Each stream is one segment; update it as chunks arrive.
     rm.registerTextStreamHandler('lk.transcription', async (reader, who) => {
       if (who.identity === rm.localParticipant.identity) { for await (const _ of reader) { /* drop user speech */ } return; }
+      gate.current?.response(); // agent text arrived (counts only after the early identification was sent)
       const id = reader.info.attributes?.['lk.segment_id'] ?? reader.info.id; let acc = '';
       for await (const chunk of reader) {
         acc += chunk; const text = redactCodes(acc);
@@ -90,15 +103,12 @@ function Call() {
     const prebind = async () => {
       if (prebound.current) return; prebound.current = true; setPhase('prebinding');
       const send = () => rm.localParticipant.sendText(`זיהוי מראש: ${spokenName(i.member.name)}`, { topic: 'lk.chat' });
-      await send();
+      await send(); g.identSent();
       retry = setTimeout(() => void send(), 3000); // once, if the agent shows no reaction
       // Show the permission hint only if the browser will actually prompt.
       const perm = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).then(p => p.state).catch(() => 'prompt');
       if (perm !== 'granted') setPhase('mic_permission');
-      try {
-        if (!onHoldRef.current) await rm.localParticipant.setMicrophoneEnabled(true);
-        setPhase(p => (p === 'mic_permission' || p === 'prebinding' ? 'listening' : p));
-      } catch { setErr('אין גישה למיקרופון.'); setPhase('error'); }
+      // the mic itself is opened by the gate (a response after the early-ident, or 5 s)
     };
     const onAgentState = (p: RemoteParticipant) => {
       const s = p.attributes['lk.agent.state'];
@@ -109,15 +119,18 @@ function Call() {
     };
     rm.on(RoomEvent.ParticipantAttributesChanged, (_c, p) => { if (p !== rm.localParticipant) onAgentState(p as RemoteParticipant); });
     try { await rm.connect(ws_url, token); } catch { setErr(t('call.error')); setPhase('error'); return; }
+    g.start(); // at most 5 s from here, even if the early identification is never sent
     rm.remoteParticipants.forEach(onAgentState);
   }, []);
   const onHoldRef = useRef(onHold); onHoldRef.current = onHold;
+  const mutedRef = useRef(muted); mutedRef.current = muted;
   useEffect(() => { if (info?.voice === 'livekit') void connect(info); return () => { void room.current?.disconnect(); }; }, [info, connect]);
 
   const end = async () => { setPhase('ended'); await room.current?.disconnect(); await api(`/api/calls/${callId}`, 'DELETE'); };
   // Reconnect = new session (the code is required again), per §3.5.
   const reconnect = () => { if (info) void room.current?.disconnect().then(() => connect(info)); };
-  const toggleMute = useCallback(() => setMuted(m => { const n = !m; void room.current?.localParticipant.setMicrophoneEnabled(!n && !onHoldRef.current); return n; }), []);
+  const toggleMute = useCallback(() => { if (!gate.current?.isOpen()) return; // §8: disabled while the gate is closed
+    setMuted(m => { const n = !m; void room.current?.localParticipant.setMicrophoneEnabled(!n && !onHoldRef.current); return n; }); }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) toggleMute(); if (e.key === 'Escape') e.preventDefault(); };
     window.addEventListener('keydown', k); const bye = () => navigator.sendBeacon?.(`/api/calls/${callId}/bye`);
@@ -132,7 +145,8 @@ function Call() {
     mic_permission: t('call.mic'), agent_speaking: t('call.agent_speaking'), listening: t('call.listening'),
     thinking: slow ? t('call.slow') : t('call.thinking'), on_hold: t('call.on_hold'), ended: t('call.ended'), error: err ?? t('call.error'),
   };
-  const shown: Phase = onHold && phase !== 'ended' ? 'on_hold' : phase;
+  const gated = info?.voice === 'livekit' && micGate && phase !== 'ended' && phase !== 'error';
+  const shown: Phase = onHold && phase !== 'ended' ? 'on_hold' : gated && phase !== 'agent_speaking' ? 'connecting' : phase;
   // Voice indicator (§3.5): colour + always the status text beside it, never colour alone.
   const orb: Record<Phase, string> = { loading: 'c-muted', connecting: 'c-muted', prebinding: 'c-warn', mic_permission: 'c-warn',
     agent_speaking: 'c-info', listening: 'c-ok', thinking: 'c-accent', on_hold: 'c-muted', ended: 'c-muted', error: 'c-danger' };
@@ -145,7 +159,7 @@ function Call() {
             <h1>{info?.mode === 'callup' ? t('call.callup_title', { name: info.member.name }) : info?.member.name ?? '…'}</h1>
             {info && <p className="muted">{roleOf(info.member)}{info.member.callsign && ` · ${info.member.callsign}`}</p>}
           </div>
-          <img className="call-jeen" src="/brand/jeen.svg" alt="Jeen" height={20} width={80} />
+          <img className="call-jeen" src="/brand/jeen-on-dark.svg" alt="Jeen" height={22} width={72} />
         </div>
       </header>
       <main>
@@ -164,12 +178,13 @@ function Call() {
         <p className="muted">{t('call.mock_note')}</p>
         <button className="btn-secondary" onClick={advance}>הצעד הבא בתסריט</button>
       </section>}
+      <p className="sr-only" role="status" aria-live="polite">{micMsg}</p>
       <ol className="transcript" aria-live="off" aria-label="תמליל הסוכן">{lines.map(l => <li key={l.id}>{l.text}</li>)}</ol>
       </main>
       <footer>
         {shown === 'on_hold' && <button className="btn-primary" onClick={takeBack}>{t('call.take_back')}</button>}
         {phase === 'error' && info?.voice === 'livekit' && <button className="btn-primary" onClick={reconnect}>התחבר מחדש (שיחה חדשה, יידרש קוד שוב)</button>}
-        {phase !== 'ended' && info?.voice === 'livekit' && <button className="btn-secondary" aria-pressed={muted} onClick={toggleMute}>{muted ? t('call.unmute') : t('call.mute')} <kbd>M</kbd></button>}
+        {phase !== 'ended' && info?.voice === 'livekit' && <MuteButton gated={gated} muted={muted} onToggle={toggleMute} />}
         {phase !== 'ended' ? <button className="btn-danger" onClick={() => void end()}>{t('call.end')}</button>
           : <button className="btn-secondary" onClick={() => window.close()}>{t('call.close')}</button>}
       </footer>

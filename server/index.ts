@@ -5,7 +5,9 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { HOST, MODE, PORT, ROSTER, assertCopiesSafe } from './config.js';
-import { LiveBus, commanderSentence, mintVoiceToken } from './live.js';
+import { LiveBus, arrivalSentence, commanderSentence, mintVoiceToken } from './live.js';
+import { etaDecision } from './bus/eta.js';
+import { genderOf, gw } from './bus/gender.js';
 import { hasSecret } from './env.js';
 import { parseAll } from './bus/parse.js';
 import { reduce, type CallInfo, type SystemEvent } from './bus/reduce.js';
@@ -15,7 +17,7 @@ import { MockBus } from './mock.js';
 assertCopiesSafe();
 const bus = new MockBus();
 let live: LiveBus | null = null; // set below once broadcast exists
-const busList = () => (live ? live.list() : bus.list());
+export const busList = () => (live ? live.list() : bus.list());
 const calls = new Map<string, CallInfo & { lastSeen: number }>();
 let system: SystemEvent[] = [];
 let epoch = Date.now();
@@ -27,7 +29,7 @@ export const state = () => ({ ...reduce(ROSTER, parseAll(busList()), {
 }), meta: { mode: MODE, resetEnabled: resetEnabled(), voice: live && hasSecret('JEEN_TALK_USER_TOKEN') ? 'livekit' : 'mock' } });
 
 const clients = new Set<(s: string) => void>();
-const broadcast = () => { const data = `event: state\ndata: ${JSON.stringify(state())}\n\n`; clients.forEach(w => w(data)); };
+const broadcast = () => { const s = state(); syncArrivals(s); const data = `event: state\ndata: ${JSON.stringify(state())}\n\n`; clients.forEach(w => w(data)); };
 if (MODE === 'live') {
   for (const n of ['JEEN_API_KEY', 'JEEN_JWT', 'MBC_COMMANDER_ID']) if (!hasSecret(n)) { console.error(`live mode needs ${n} (name only shown)`); process.exit(1); }
   live = new LiveBus(broadcast); live.start();
@@ -61,6 +63,52 @@ const nameOf = (k: string) => ROSTER.find(r => r.key === k)?.name ?? k;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 app.get('/api/state', async () => state());
+
+/* ---- v6 two-stage call-up ---- */
+const notified = new Set<string>(); // REQ ids whose arrival decision was already sent (one per REQ)
+/** Writes the arrival decision for the requester once (B3: the requester hears only after callup_confirmed). */
+async function writeArrival(reqId: string, kind: 'arrival_confirmed' | 'accept_eta', eta: string) {
+  const item = state().inbox.find(i => i.id === reqId); const c = item?.callup;
+  if (!item || !c) throw new Error('no call-up');
+  const sb = ROSTER.find(r => r.key === c.standbyKey)!; const nm = sb.name.split(' ').slice(1).join(' ') || sb.name; const g = genderOf(sb.name);
+  const note = gw(sb.name, `${nm} אישרה הגעה ב־${eta}`, `${nm} אישר הגעה ב־${eta}`, `${nm}: אישור הגעה ב־${eta}`);
+  if (live) { await live.commanderSays(arrivalSentence(reqId, kind, nm, eta, item.crewKey, g)); return; }
+  bus.decide(item.crewKey, reqId, 'אישור הגעה', note);
+  if (kind === 'accept_eta') { const out = ROSTER.find(r => r.key === item.replacesKey); const partner = ROSTER.find(r => r.aircraft && r.aircraft === out?.aircraft && r.key !== out?.key);
+    bus.callup(sb.key, reqId, out?.name ?? '', out?.aircraft ?? '', out?.callsign ?? '', partner?.name ?? '', eta, `המפקד אישר הגעה ב־${eta}`); }
+}
+/** On-time confirmations (from the standby's own record) get their requester decision automatically, once. */
+function syncArrivals(s: ReturnType<typeof state>) {
+  for (const i of s.inbox) {
+    if (i.kind !== 'request' || i.callup?.phase !== 'callup_confirmed' || i.arrivalDecision || !i.callup.eta || notified.has(i.id) || inFlight.has(i.id)) continue;
+    notified.add(i.id); inFlight.add(i.id);
+    void writeArrival(i.id, 'arrival_confirmed', i.callup.eta).catch(e => { notified.delete(i.id); sys('CMD-0', `שגיאה בעדכון אישור הגעה (${(e as Error).message})`); })
+      .finally(() => { inFlight.delete(i.id); if (!live) broadcast(); });
+  }
+}
+/** "קבל {שעה}" on a late-ETA question. Separate from /api/decisions: Approve on a question stays forbidden. */
+const AcceptEta = z.object({ requestId: z.string().regex(/^REQ-[0-9]+$/), eta: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/) }).strict();
+app.post('/api/accept-eta', async (req, reply) => {
+  const p = AcceptEta.safeParse(req.body); if (!p.success) return reply.code(400).send({ error: 'bad request' });
+  const item = state().inbox.find(i => i.id === p.data.requestId);
+  if (!item || item.kind !== 'request') return reply.code(404).send({ error: 'unknown request' });
+  const c = item.callup;
+  if (!c || c.phase !== 'late' || c.eta !== p.data.eta) return reply.code(409).send({ error: 'no late arrival with this time' });
+  if (inFlight.has(item.id)) return reply.code(409).send({ error: 'decision in progress' });
+  inFlight.add(item.id); notified.add(item.id);
+  try {
+    await writeArrival(item.id, 'accept_eta', p.data.eta);
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      if (live) await live.refresh();
+      if (state().inbox.find(i => i.id === item.id)?.callup?.phase === 'callup_confirmed') { broadcast(); return { ok: true, status: 'callup_confirmed' }; }
+      await sleep(live ? 1500 : 100);
+    }
+    notified.delete(item.id);
+    return reply.code(504).send({ error: 'arrival record not seen in channel' });
+  } catch (e) { notified.delete(item.id); return reply.code(502).send({ error: (e as Error).message }); }
+  finally { inFlight.delete(item.id); }
+});
 app.get('/api/stream', (req, reply) => {
   reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   const w = (s: string) => reply.raw.write(s);
@@ -193,6 +241,19 @@ app.post('/api/reset', async (_req, reply) => {
 });
 
 // Mock-only helpers: drive the scripted conversation from the call window or the CLI.
+// Mock: the standby answers the call-up (mirrors flow rule 18: her turn record carries the 'אישור הגעה:' line).
+const MockArrival = z.object({ crewKey: z.string().regex(/^S[NP]-[0-9]+$/), answer: z.string().max(80) }).strict();
+app.post('/api/mock/arrival', async (req, reply) => {
+  if (live) return reply.code(404).send({ error: 'mock only' });
+  const p = MockArrival.safeParse(req.body); if (!p.success) return reply.code(400).send({ error: 'bad request' });
+  const m = ROSTER.find(r => r.key === p.data.crewKey); if (!m) return reply.code(404).send({ error: 'unknown crew' });
+  const item = state().inbox.find(i => i.callup?.standbyKey === m.key && i.callup.phase !== 'callup_confirmed');
+  if (!item?.callup) return reply.code(409).send({ error: 'no open call-up' });
+  const d = etaDecision(p.data.answer, item.callup.target);
+  const [eta, st] = d.action === 'callup_confirmed' ? [d.arrival, 'בזמן'] : d.action === 'late_question' ? [d.arrival, 'מאוחר'] : d.action === 'callup_declined' ? ['-', 'סירב'] : ['-', 'לא ברור'];
+  bus.push({ sender_name: m.key, text: `סוג: יומן תדריך\nזמן: SIM\nאיש צוות: כוננות | ${m.name} | ${m.role}\nשאלה: ${p.data.answer}\nתשובה: SIM\nאישור הגעה: ⟦${m.key}⟧ ⟪${item.id}⟫ | שעה: ${eta} | יעד: ${item.callup.target} | סטטוס: ${st}` });
+  broadcast(); return { ok: true, action: d.action };
+});
 app.post('/api/mock/advance', async (_r, reply) => { if (live) return reply.code(404).send({ error: 'mock only' }); const more = bus.advance(); broadcast(); return { more }; });
 const MockTurn = z.object({ crewKey: z.string(), question: z.string().max(300), answer: z.string().max(2000) });
 app.post('/api/mock/turn', async (req, reply) => {

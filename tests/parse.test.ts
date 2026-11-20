@@ -72,6 +72,7 @@ describe('readiness rules', () => {
   it('marks a decision delivered after the agent relays it', () => {
     const bus = new MockBus(); SCRIPT.slice(0, 3).forEach(() => bus.advance());
     bus.decide('P-241', 'REQ-1', 'אושר', '');
+    bus.decide('P-241', 'REQ-1', 'אישור הגעה', 'נועה אישרה הגעה ב־17:05'); // v6 B3: a replacement approval is relayed only after the arrival decision
     bus.push({ sender_name: 'P-241', text: 'סוג: יומן תדריך\nאיש צוות: x\nשאלה: יש עדכון מהפיקוד?\nתשובה: עדכון מעמדת הפיקוד: אושר.' });
     expect(reduce(ROSTER, parseAll(bus.list())).inbox[0].delivered).toBe(true);
   });

@@ -1,4 +1,5 @@
 import type { BusEvent, BusMessage } from './types.js';
+import { asciiDigits } from './digits.js';
 
 const field = (text: string, name: string) => text.match(new RegExp(`^${name}:\\s*(.*)$`, 'm'))?.[1]?.trim() ?? '';
 const bracket = (line: string, name: string) => line.match(new RegExp(`\\[${name}:\\s*([^\\]]*)\\]`))?.[1]?.trim() ?? '';
@@ -6,7 +7,7 @@ const bracket = (line: string, name: string) => line.match(new RegExp(`\\[${name
 const reqToken = (s: string) => s.match(/(?:⟪\s*|⟦\s*|#)(REQ-\d+)/)?.[1] ?? null;
 const keyToken = (s: string) => s.match(/⟦\s*([A-Z]+-\d+)\s*⟧/g)?.map(t => t.slice(1, -1).trim()).find(t => !t.startsWith('REQ-')) ?? null;
 const stripTokens = (s: string) => s.replace(/⟦[^⟧]*⟧\s*|⟪[^⟫]*⟫\s*|#REQ-\d+\s*/g, '').trim();
-const MACHINE = /^(שאלה פתוחה|בקשה לאישור|החלטת מפקד|הקפצת כונן):/;
+const MACHINE = /^(שאלה פתוחה|בקשה לאישור|החלטת מפקד|הקפצת כונן|אישור הגעה):/;
 
 /* ---- Personal-code redaction (server side, every text field, before anything reaches a client) ---- */
 export const CODE_MASK = '‹קוד זיהוי›';
@@ -24,7 +25,8 @@ export const redactCodes = (s: string) =>
 
 /** Parses one command-channel message into zero or more events. Never throws on unknown text. */
 export function parseMessage(raw: BusMessage): BusEvent[] {
-  const m = { ...raw, text: redactCodes(raw.text) };
+  // v6: Unicode digits → ASCII first (an LLM wrote 'REQ-173535١'; JS \d misses it), then redact codes on the normalized text.
+  const m = { ...raw, sender_name: asciiDigits(raw.sender_name), text: redactCodes(asciiDigits(raw.text)) };
   const out: BusEvent[] = [];
   const type = field(m.text, 'סוג');
   const at = m.timestamp;
@@ -39,7 +41,9 @@ export function parseMessage(raw: BusMessage): BusEvent[] {
         out.push({ kind: 'request', id: reqToken(l) ?? `${m.id}#${i}`, busMessageId: m.id, at, crewKey: m.sender_name,
           type: bracket(l, 'סוג'), urgency: bracket(l, 'דחיפות'), text: bracket(l, 'תוכן') || bracket(l, 'דיווח') || stripTokens(l.replace(/^בקשה לאישור:\s*/, '')) });
       } else if (l.startsWith('שאלה פתוחה:')) {
-        out.push({ kind: 'question', id: reqToken(l) ?? `${m.id}#${i}`, at, crewKey: m.sender_name, text: stripTokens(l.replace(/^שאלה פתוחה:\s*/, '')) });
+        out.push({ kind: 'question', id: reqToken(l) ?? `${m.id}#${i}`, at, crewKey: m.sender_name, text: stripTokens(l.replace(/^שאלה פתוחה:\s*/, '')) });      } else if (l.startsWith('אישור הגעה:')) {
+        const v = l.split('|').map(x => x.trim()); const f = (n: string) => v.find(x => x.startsWith(`${n}:`))?.slice(n.length + 1).trim() ?? '';
+        out.push({ kind: 'arrival', id: `${m.id}#${i}`, at, crewKey: m.sender_name, reqId: reqToken(l), eta: f('שעה'), target: f('יעד'), status: f('סטטוס') });
       }
     });
     return out;

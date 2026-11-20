@@ -88,7 +88,8 @@ test('focus never drops to <body> after inbox decisions (mock)', async ({ page, 
     }
 
     if (plan.expected === 'cta') {
-      const cta = page.locator(`#item-${plan.currentReqId} button.btn-call`, { hasText: 'קרא ל' }).first();
+      // v6: an approved replacement moves to the "בתהליך" group; its call CTA is the card's btn-secondary
+      const cta = page.locator(`#inbox-panel li.st-in_progress#item-${plan.currentReqId} button.btn-secondary`).first();
       await expect(cta).toBeVisible({ timeout: 10_000 });
       await expect(cta).toBeFocused();
     }
