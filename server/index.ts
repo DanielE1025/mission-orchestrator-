@@ -1,0 +1,216 @@
+import Fastify from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import { HOST, MODE, PORT, ROSTER, assertCopiesSafe } from './config.js';
+import { LiveBus, commanderSentence, mintVoiceToken } from './live.js';
+import { hasSecret } from './env.js';
+import { parseAll } from './bus/parse.js';
+import { reduce, type CallInfo, type SystemEvent } from './bus/reduce.js';
+import { MockBus } from './mock.js';
+
+
+assertCopiesSafe();
+const bus = new MockBus();
+let live: LiveBus | null = null; // set below once broadcast exists
+const busList = () => (live ? live.list() : bus.list());
+const calls = new Map<string, CallInfo & { lastSeen: number }>();
+let system: SystemEvent[] = [];
+let epoch = Date.now();
+const sys = (crewKey: string, text: string) => system.push({ kind: 'system', id: randomUUID(), at: new Date().toISOString(), crewKey, text });
+
+const resetEnabled = () => !live || process.env.MBC_ALLOW_LIVE_RESET === '1';
+export const state = () => ({ ...reduce(ROSTER, parseAll(busList()), {
+  calls: [...calls.values()], system, minutesElapsed: Math.floor((Date.now() - epoch) / 60000),
+}), meta: { mode: MODE, resetEnabled: resetEnabled(), voice: live && hasSecret('JEEN_TALK_USER_TOKEN') ? 'livekit' : 'mock' } });
+
+const clients = new Set<(s: string) => void>();
+const broadcast = () => { const data = `event: state\ndata: ${JSON.stringify(state())}\n\n`; clients.forEach(w => w(data)); };
+if (MODE === 'live') {
+  for (const n of ['JEEN_API_KEY', 'JEEN_JWT', 'MBC_COMMANDER_ID']) if (!hasSecret(n)) { console.error(`live mode needs ${n} (name only shown)`); process.exit(1); }
+  live = new LiveBus(broadcast); live.start();
+}
+setInterval(() => { // expire calls whose window stopped sending heartbeats; refresh ETA once a minute
+  const now = Date.now(); let changed = false;
+  for (const [id, c] of calls) if (now - c.lastSeen > 25000) { calls.delete(id); sys(c.crewKey, 'החיבור לשיחה אבד'); changed = true; }
+  if (changed) broadcast();
+}, 5000).unref();
+setInterval(broadcast, 60000).unref();
+
+const app = Fastify({ logger: false });
+
+/* CSRF / DNS-rebinding guard (QA SEC-11): only our own origin may talk to the API.
+   - Host must be 127.0.0.1:<port> or localhost:<port> on every request.
+   - Every non-GET must carry X-MBC-Console: 1 (forces a CORS preflight that we never answer)
+     and, if the browser sends Origin, it must be our origin. */
+const OK_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, ...(process.env.MBC_DEV_HOSTS ?? '').split(',').filter(Boolean)]);
+app.addHook('onRequest', async (req, reply) => {
+  const host = (req.headers.host ?? '').toLowerCase();
+  if (!OK_HOSTS.has(host)) return reply.code(403).send({ error: 'forbidden host' });
+  if (req.method === 'GET' || req.method === 'HEAD') return;
+  const origin = req.headers.origin;
+  if (origin && !OK_HOSTS.has(origin.toLowerCase().replace(/^https?:\/\//, ''))) return reply.code(403).send({ error: 'forbidden origin' });
+  // sendBeacon can't set headers but always sends Origin on POST: for /bye, our Origin is required instead of the header.
+  if (/^\/api\/calls\/[0-9a-f-]{36}\/bye$/.test(req.url)) { if (!origin) return reply.code(403).send({ error: 'origin required' }); return; }
+  if (req.headers['x-mbc-console'] !== '1') return reply.code(403).send({ error: 'missing console header' });
+});
+const inFlight = new Set<string>(); // per-REQ lock: one decision at a time per request (QA RACE)
+const nameOf = (k: string) => ROSTER.find(r => r.key === k)?.name ?? k;
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+app.get('/api/state', async () => state());
+app.get('/api/stream', (req, reply) => {
+  reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  const w = (s: string) => reply.raw.write(s);
+  clients.add(w); w(`retry: 2000\nevent: state\ndata: ${JSON.stringify(state())}\n\n`);
+  const ping = setInterval(() => w(': ping\n\n'), 15000);
+  req.raw.on('close', () => { clearInterval(ping); clients.delete(w); });
+});
+
+const Decision = z.object({
+  requestId: z.string().regex(/^REQ-\d+$/), action: z.enum(['approve', 'reject', 'forward', 'answer']),
+  note: z.string().max(500).optional(), to: z.string().max(60).optional(),
+});
+app.post('/api/decisions', async (req, reply) => {
+  const p = Decision.safeParse(req.body); if (!p.success) return reply.code(400).send({ error: 'bad request' });
+  const item = state().inbox.find(i => i.id === p.data.requestId);
+  if (!item) return reply.code(404).send({ error: 'unknown request' });
+  if (item.status !== 'pending') return reply.code(409).send({ error: `already ${item.status}` });
+  // Open questions take only an answer; requests never take one (QA OQ-01): an "approve" on a question would write a decision line to its owner.
+  if ((item.kind === 'question') !== (p.data.action === 'answer')) return reply.code(409).send({ error: `action ${p.data.action} not allowed on ${item.kind}` });
+  if (inFlight.has(item.id)) return reply.code(409).send({ error: 'decision in progress' });
+  inFlight.add(item.id);
+  try { return await decide(item, p.data, reply); } finally { inFlight.delete(item.id); }
+});
+async function decide(item: ReturnType<typeof state>['inbox'][number], d: z.infer<typeof Decision>, reply: import('fastify').FastifyReply) {
+  const p = { data: d };
+  const status = { approve: 'אושר', reject: 'נדחה', forward: 'הועבר', answer: 'נענתה' }[p.data.action];
+  const repl = item.suggestedReplacement ? nameOf(item.suggestedReplacement) : '';
+  const note = p.data.action === 'forward' ? `הועבר אל ${p.data.to ?? ''}`.trim()
+    : p.data.note ?? (p.data.action === 'approve' && repl ? `מאושרת החלפה ב${repl}` : '');
+  const seen = async (ms: number) => {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      if (live) await live.refresh();
+      const now = state().inbox.find(i => i.id === item.id);
+      if (now?.decision) { broadcast(); return now.status; }
+      await sleep(live ? 1500 : 250);
+    }
+    return null;
+  };
+  if (live) {
+    // Deterministic sentence -> wait for the record on the channel -> one retry (PHASE1 §6.2).
+    const sentence = commanderSentence(item.id, p.data.action, note, p.data.action === 'approve' ? repl : undefined, item.crewKey);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try { await live.commanderSays(sentence); } catch (e) { sys('CMD-0', `שגיאה בשליחת החלטה (${(e as Error).message})`); }
+      const st = await seen(20000);
+      if (st === 'misrouted') {
+        // No resend: a second sentence would write a second decision record. Needs a manual fix in the flow.
+        const to = state().inbox.find(i => i.id === item.id)?.decision?.crewKey ?? '?';
+        sys('CMD-0', `אזהרה: החלטה על ${item.id} נרשמה עם יעד שגוי (${to}) במקום ${item.crewKey}. נדרש טיפול ידני`);
+        broadcast();
+        return reply.code(502).send({ error: 'decision misrouted', to });
+      }
+      if (st) return { ok: true, status: st };
+    }
+    return reply.code(504).send({ error: 'decision record not seen in channel' });
+  }
+  // Mock: a short delay stands in for the flow round-trip; MBC_MOCK_FAIL=1 exercises the failure path.
+  await sleep(Number(process.env.MBC_MOCK_DELAY_MS ?? 1200));
+  if (process.env.MBC_MOCK_FAIL !== '1') {
+    bus.decide(item.crewKey, item.id, status, note);
+    const sb = ROSTER.find(r => r.key === item.suggestedReplacement); const out = ROSTER.find(r => r.key === item.replacesKey);
+    const partner = ROSTER.find(r => r.aircraft && r.aircraft === out?.aircraft && r.key !== out?.key);
+    if (p.data.action === 'approve' && sb && out) bus.callup(sb.key, item.id, out.name, out.aircraft ?? '', out.callsign ?? '', partner?.name ?? '', sb.availableAt ?? '');
+  }
+  // Confirm only when the decision record is visible in the channel (not just "the write returned").
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    const now = state().inbox.find(i => i.id === item.id);
+    if (now?.decision) { broadcast(); return { ok: true, status: now.status }; }
+    await sleep(process.env.MBC_MOCK_FAIL === '1' ? 2000 : 250);
+    if (process.env.MBC_MOCK_FAIL === '1') break;
+  }
+  return reply.code(504).send({ error: 'decision record not seen in channel' });
+}
+
+// The console generates an opaque callId, opens /call.html?id=<callId> synchronously in the click, then registers it here.
+// The call window's URL therefore carries no crew key, name or code (UX-SPEC §3.5).
+const Call = z.object({ callId: z.string().uuid().optional(), crewKey: z.string().max(20), mode: z.enum(['briefing', 'callup']) });
+app.post('/api/calls', async (req, reply) => {
+  const p = Call.safeParse(req.body); if (!p.success) return reply.code(400).send({ error: 'bad request' });
+  if (!ROSTER.some(r => r.key === p.data.crewKey)) return reply.code(404).send({ error: 'unknown crew' });
+  const id = p.data.callId ?? randomUUID();
+  if (calls.has(id)) return reply.code(409).send({ error: 'call exists' });
+  calls.set(id, { ...p.data, onHold: false, startedAt: new Date().toISOString(), lastSeen: Date.now() });
+  sys(p.data.crewKey, p.data.mode === 'callup' ? `שיחת קריאה נפתחה · ${nameOf(p.data.crewKey)}` : `שיחה נפתחה · ${nameOf(p.data.crewKey)}`);
+  broadcast();
+  // Live: create a Jeen Talk session on the copy agent pre-bound to the name (never the code) and return a LiveKit token.
+  return { callId: id, member: ROSTER.find(r => r.key === p.data.crewKey) };
+});
+app.get<{ Params: { id: string } }>('/api/calls/:id', async (req, reply) => {
+  const c = calls.get(req.params.id); if (!c) return reply.code(404).send({ error: 'no call' });
+  return { crewKey: c.crewKey, mode: c.mode, member: ROSTER.find(r => r.key === c.crewKey), voice: state().meta.voice };
+});
+// Mints a LiveKit join token for the copy agent (PHASE1 §4). The user token stays server-side; only the
+// short-lived room JWT (10 min, join-only) goes to the call window, which needs it to join.
+app.post<{ Params: { id: string } }>('/api/calls/:id/token', async (req, reply) => {
+  const c = calls.get(req.params.id); if (!c) return reply.code(404).send({ error: 'no call' });
+  if (state().meta.voice !== 'livekit') return reply.code(409).send({ error: 'voice not configured' });
+  try { return await mintVoiceToken(); } catch (e) { return reply.code(502).send({ error: (e as Error).message }); }
+});
+const CallPatch = z.object({ onHold: z.boolean() });
+app.post<{ Params: { id: string } }>('/api/calls/:id/heartbeat', async (req, reply) => {
+  const c = calls.get(req.params.id); if (!c) return reply.code(404).send({ error: 'no call' });
+  c.lastSeen = Date.now();
+  const p = CallPatch.safeParse(req.body ?? {});
+  if (p.success && p.data.onHold !== c.onHold) { c.onHold = p.data.onHold; broadcast(); }
+  return { ok: true };
+});
+app.delete<{ Params: { id: string } }>('/api/calls/:id', async req => {
+  const c = calls.get(req.params.id);
+  if (c) { calls.delete(req.params.id); sys(c.crewKey, `שיחה הסתיימה · ${nameOf(c.crewKey)}`); broadcast(); }
+  return { ok: true };
+});
+
+// pagehide beacon: sendBeacon can't set headers, so this is the one non-GET without X-MBC-Console.
+// It can only end a call whose unguessable UUID the caller already knows.
+app.post<{ Params: { id: string } }>('/api/calls/:id/bye', async req => {
+  const c = calls.get(req.params.id);
+  if (c) { calls.delete(req.params.id); sys(c.crewKey, `שיחה הסתיימה · ${nameOf(c.crewKey)}`); broadcast(); }
+  return { ok: true };
+});
+
+app.post('/api/reset', async (_req, reply) => {
+  if (live) {
+    if (process.env.MBC_ALLOW_LIVE_RESET !== '1') return reply.code(403).send({ error: 'live reset disabled until Daniel approves (MBC_ALLOW_LIVE_RESET=1)' });
+    try { await live.reset(); } catch (e) { return reply.code(502).send({ error: (e as Error).message }); }
+  }
+  bus.reset(); system = []; epoch = Date.now(); // calls stay open; their windows keep working
+  broadcast(); return { ok: true };
+});
+
+// Mock-only helpers: drive the scripted conversation from the call window or the CLI.
+app.post('/api/mock/advance', async (_r, reply) => { if (live) return reply.code(404).send({ error: 'mock only' }); const more = bus.advance(); broadcast(); return { more }; });
+const MockTurn = z.object({ crewKey: z.string(), question: z.string().max(300), answer: z.string().max(2000) });
+app.post('/api/mock/turn', async (req, reply) => {
+  if (live) return reply.code(404).send({ error: 'mock only' });
+  const p = MockTurn.safeParse(req.body); if (!p.success) return reply.code(400).send({ error: 'bad request' });
+  const m = ROSTER.find(r => r.key === p.data.crewKey); if (!m) return reply.code(404).send({ error: 'unknown crew' });
+  bus.push({ sender_name: m.key, text: `סוג: יומן תדריך\nזמן: SIM\nאיש צוות: ${m.callsign ?? 'כוננות'} | ${m.name} | ${m.role}\nשאלה: ${p.data.question}\nתשובה: ${p.data.answer}` });
+  broadcast(); return { ok: true };
+});
+
+const dist = fileURLToPath(new URL('../web/dist', import.meta.url));
+if (existsSync(dist)) app.register(fastifyStatic, { root: dist });
+
+export default app;
+if (process.env.VITEST !== 'true') {
+  app.listen({ host: HOST, port: PORT }).then(() => {
+    const url = `http://${HOST}:${PORT}`;
+    console.log(`MBC console (${MODE}) on ${url}`);
+    if (process.env.MBC_OPEN === '1' && process.platform === 'darwin') import('node:child_process').then(cp => cp.spawn('open', [url]));
+  });
+}

@@ -1,0 +1,76 @@
+{
+  "_comment": "Non-secret console config. Crew keys MUST equal the copy flow's roster keys (CSVtoData-092ij) and match ⟦[A-Z]+-\\d+⟧. Personal codes never go here. All data is SIM.",
+  "copies": {
+    "flowId": "982efe25-9dae-4c35-aa41-40aef042d6c0",
+    "agentId": "69bd87e5-c1f0-4cfc-9dd9-33bebd722f25",
+    "toolId": "bfd0ba07-2d4e-4964-a501-33c86b40d3ae",
+    "busSession": "mbc-console-bus"
+  },
+  "roster": [
+    {
+      "key": "P-241",
+      "name": "סרן דניאל",
+      "role": "pilot",
+      "aircraft": "241",
+      "callsign": "כסוף 1",
+      "standby": false,
+      "etaMin": 18,
+      "formationLead": true
+    },
+    {
+      "key": "N-241",
+      "name": "סרן מאיה ברק",
+      "role": "navigator",
+      "aircraft": "241",
+      "callsign": "כסוף 1",
+      "standby": false,
+      "etaMin": 24
+    },
+    {
+      "key": "P-255",
+      "name": "סרן איתי גל",
+      "role": "pilot",
+      "aircraft": "255",
+      "callsign": "כסוף 2",
+      "standby": false,
+      "etaMin": 15
+    },
+    {
+      "key": "N-255",
+      "name": "סגן עומר שחר",
+      "role": "navigator",
+      "aircraft": "255",
+      "callsign": "כסוף 2",
+      "standby": false,
+      "etaMin": 11
+    },
+    {
+      "key": "CMD-0",
+      "name": "סא״ל רון לוי",
+      "role": "commander",
+      "callsign": "מגדלור 0",
+      "standby": false
+    },
+    {
+      "key": "SN-1",
+      "name": "סרן נועה אדלר",
+      "role": "navigator",
+      "standby": true,
+      "availableAt": "05:10",
+      "qualifications": [
+        "כשירה לטיסה",
+        "מוסמכת על מטוסי המבנה"
+      ]
+    },
+    {
+      "key": "SP-1",
+      "name": "סרן גיל רוזן",
+      "role": "pilot",
+      "standby": true,
+      "availableAt": "05:10"
+    }
+  ],
+  "doNotUse": [
+    "1179b875-90d1-4ec0-ba45-740d1864a298"
+  ]
+}
