@@ -1,9 +1,10 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, type ReactNode, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ago, hhmm, hhmmss, openCallWindow, post, useConsoleState, type Conn, type ConsoleState, type CrewState, type InboxItem, type LogEntry, type StandbyState, type DecisionRec } from './api';
 import { Announcer, useAnnounce } from './announce';
 import { t } from './he';
 import { isFemale, roleOf } from './he';
 import { focusAfterDecision } from './focus';
+import { deriveHeroCounters } from './hero';
 
 type Names = Map<string, { name: string; callsign?: string }>;
 
@@ -30,7 +31,7 @@ function Console() {
       if (!o) say(`${i.kind === 'request' ? 'בקשה חדשה' : 'שאלה פתוחה חדשה'} מ${who}: ${i.text.slice(0, 60)}`);
       else if (!o.decision && i.decision) (i.status === 'misrouted' ? alert : say)(i.status === 'approved' ? `הבקשה אושרה. ${who} יעודכן.` : i.status === 'misrouted' ? `${t('inbox.misrouted', { to: i.decision.crewKey })}. ${who} לא יעודכן.` : `ההחלטה נרשמה. ${who} יעודכן.`);
     }
-    if (p.readiness.level !== 'no_go' && state.readiness.level === 'no_go') say(`מוכנות הטייסת: ${t('readiness.no_go')}`);
+    if (p.readiness.level !== state.readiness.level) say(`מוכנות הטייסת: ${t(`readiness.${state.readiness.level}`)}`);
   }, [state, names, say, alert]);
   useEffect(() => { if (conn === 'down') alert(`${t('conn.down')}. ${t('inbox.offline')} לערוץ הפיקוד.`); }, [conn, alert]);
 
@@ -44,6 +45,7 @@ function Console() {
     <>
       <a href="#inbox-h" className="skip" onClick={e => { e.preventDefault(); document.getElementById('inbox-h')?.focus(); }}>{t('app.skip')}</a>
       <TopBar state={state} conn={conn} reconnect={reconnect} names={names} onReset={() => setToast({ text: t('reset.done') })} onResetFail={() => setToast({ text: t('reset.failed') })} />
+      <HeroStrip state={state} />
       <main className="grid">
         <section className="panel" aria-labelledby="crew-h">
           <h2 id="crew-h" tabIndex={-1}>{t('crew.heading')}</h2>
@@ -71,14 +73,58 @@ function Skeleton({ n }: { n: number }) {
   return <ul className="cards" role="list" aria-busy="true" aria-label="טוען">{Array.from({ length: n }, (_, i) => <li key={i} className="card" style={{ blockSize: 72, opacity: .5 }} />)}</ul>;
 }
 
+/* ---------- Hero strip ---------- */
+function HeroStrip({ state }: { state: ConsoleState | null }) {
+  const c = state ? deriveHeroCounters(state) : null;
+  const level = c?.readiness.level ?? 'ok';
+  const label = c?.readiness.label ?? '…';
+  const briefed = c?.briefed.briefed ?? 0;
+  const total = c?.briefed.total ?? 0;
+  const pendingReqs = c?.pendingRequests ?? 0;
+  const inCall = c?.inCall ?? 0;
+  const standbyAvail = c?.standbyAvailable ?? 0;
+  const statusCls = level === 'ok' ? 'c-ok' : level === 'warn' ? 'c-warn' : 'c-danger';
+  const readinessIcon = level === 'ok'
+    ? <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20Zm-1.1 13.2l-3.1-3.1l1.4-1.4l1.7 1.7l4-4l1.4 1.4l-5.4 5.4Z" /></svg>
+    : level === 'warn'
+      ? <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M1 21h22L12 2 1 21Zm12-3h-2v-2h2v2Zm0-4h-2v-4h2v4Z" /></svg>
+      : <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20Zm3.6 13.2l-1.4 1.4L12 13.4l-2.2 2.2l-1.4-1.4L10.6 12L8.4 9.8l1.4-1.4L12 10.6l2.2-2.2l1.4 1.4L13.4 12l2.2 2.2Z" /></svg>;
+  return (
+    <section className="hero" aria-labelledby="ready-h">
+      <div className={`hero-status ${statusCls}`} role="group" aria-label={`מוכנות: ${label}`}>
+        <div className="hero-icon">{readinessIcon}</div>
+        <div>
+          <div id="ready-h" className="hero-k">{'מוכנות:'}</div>
+          <div className="hero-v">{label}</div>
+        </div>
+      </div>
+      <div className="hero-counters" aria-label="מוני מצב">
+        <div className="hero-m" role="group" aria-label={`תודרכו: ${briefed} מתוך ${total}`}>
+          <div className="hero-n num">{briefed}/{total}</div>
+          <div className="hero-l muted">תודרכו</div>
+        </div>
+        <div className="hero-m" role="group" aria-label={`ממתינות להחלטה: ${pendingReqs}`}>
+          <div className={`hero-n num${pendingReqs > 0 ? ' c-cmd' : ''}`}>{pendingReqs}</div>
+          <div className="hero-l muted">ממתינות להחלטה</div>
+        </div>
+        <div className="hero-m" role="group" aria-label={`בשיחה: ${inCall}`}>
+          <div className="hero-n num">{inCall}</div>
+          <div className="hero-l muted">בשיחה</div>
+        </div>
+        <div className="hero-m" role="group" aria-label={`כוננים זמינים: ${standbyAvail}`}>
+          <div className="hero-n num">{standbyAvail}</div>
+          <div className="hero-l muted">כוננים זמינים</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ---------- TopBar ---------- */
 function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state: ConsoleState | null; conn: Conn; reconnect: () => void; onReset: () => void; onResetFail: () => void; names: Names }) {
   const now = useNow(30000);
-  const [open, setOpen] = useState(false);
   const dlg = useRef<HTMLDialogElement>(null); const resetBtn = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
-  const r = state?.readiness;
-  const lvl = r ? ({ ok: ['c-ok', '✓'], risk: ['c-warn', '⚠'], no_go: ['c-danger', '✕'] } as const)[r.level] : null;
   const connView = { connecting: ['c-warn', 'מתחבר…'], live: ['c-ok', t('conn.live')], reconnecting: ['c-warn', t('conn.reconnecting')], down: ['c-danger', t('conn.down')] }[conn];
   const doReset = async () => {
     setBusy(true);
@@ -89,25 +135,20 @@ function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state
   const canReset = state?.meta.resetEnabled ?? true;
   return (
     <header className="top">
-      <h1>{t('app.title')} <span className="tag" aria-label={t('app.sim')} lang="en" dir="ltr">SIM</span></h1>
-      {r && lvl && <div className="rel">
-        <span className="sub">{t('readiness.line', { b: r.briefed, t: r.total, c: r.inCall, p: r.pending })} </span>
-        <button className={`sm ${lvl[0]}`} aria-expanded={open} aria-controls="readiness-pop" onClick={() => setOpen(o => !o)}
-          onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}>
-          <span aria-hidden="true">{lvl[1]}</span> {t(`readiness.${r.level}`)}
-        </button>
-        {open && <div id="readiness-pop" className="popover" role="region" aria-label="סיבות למצב המוכנות">
-          {r.reasons.length ? <ul>{r.reasons.map(x => <li key={x}>{x}</li>)}</ul> : <p className="sub">אין בקשות פתוחות ואין דגלים.</p>}
-        </div>}
-      </div>}
+      <div className="top-title">
+        <img className="brand" src="/brand/idf-placeholder.svg" alt="צה״ל" height={32} width={120} />
+        <h1>{t('app.title')} <span className="tag" aria-label={t('app.sim')} lang="en" dir="ltr">SIM</span></h1>
+      </div>
       <span className="spacer" />
       <time className="muted" aria-hidden="true">{hhmm(new Date(now).toISOString())}</time>
-      <span className={`conn ${connView[0]}`}><span className="dot" aria-hidden="true" />
+      <span className={`conn ${connView[0]}`}><span className={`dot${conn === 'live' ? ' pulse' : ''}`} aria-hidden="true" />
         <span role={conn === 'down' ? 'status' : undefined}>{connView[1]}</span></span>
       {conn === 'down' && <button className="sm" onClick={reconnect}>{t('conn.retry')}</button>}
       {/* Disabled-but-focusable in live mode without MBC_ALLOW_LIVE_RESET (UX-SPEC: no raw 403). */}
       <button ref={resetBtn} className="btn-secondary" aria-disabled={!canReset} aria-describedby={canReset ? undefined : 'reset-off'}
         title={canReset ? undefined : t('reset.disabled_live')} onClick={() => { if (canReset) dlg.current?.showModal(); }}>{t('reset.button')}</button>
+      <span className="vdiv" aria-hidden="true" />
+      <img className="brand brand-jeen" src="/brand/jeen.svg" alt="Jeen" height={32} width={120} />
       {!canReset && <span id="reset-off" className="sr-only">{t('reset.disabled_live')}</span>}
       <dialog ref={dlg} aria-labelledby="reset-t" onClose={() => resetBtn.current?.focus()}>
         <h2 id="reset-t">{t('reset.title')}</h2>
@@ -122,10 +163,18 @@ function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state
 }
 
 /* ---------- Crew ---------- */
-const STATUS: Record<CrewState['status'], [string, string, string]> = {
-  not_called: ['c-muted', '○', t('crew.status.not_called')], in_call: ['c-info', '◉', t('crew.status.in_call')],
-  briefed: ['c-ok', '✓', t('crew.status.briefed')], replaced: ['c-danger', '⇄', t('crew.status.replaced')],
-};
+const S16 = ({ children }: { children: ReactNode }) => <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">{children}</svg>;
+const ICON = {
+  empty: <S16><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="2" /></S16>,
+  dot: <S16><circle cx="8" cy="8" r="5" fill="currentColor" /></S16>,
+  hourglass: <S16><path fill="currentColor" d="M4 1h8v2c0 1.5-1.2 2.7-2.7 3L9 6.1V7l.3.1C10.8 7.3 12 8.5 12 10v2H4v-2c0-1.5 1.2-2.7 2.7-3L7 7V6.1L6.7 6C5.2 5.7 4 4.5 4 3V1Zm2 2c0 .7.6 1.3 1.3 1.4L8 4.6l.7-.2C9.4 4.3 10 3.7 10 3H6Zm4 8c0-.7-.6-1.3-1.3-1.4L8 9.4l-.7.2C6.6 9.7 6 10.3 6 11h4Z"/></S16>,
+  pause: <S16><path fill="currentColor" d="M4.5 3h2v10h-2V3Zm5 0h2v10h-2V3Z" /></S16>,
+  wave: <S16><path fill="currentColor" d="M3 10V6h2v4H3Zm4 2V4h2v8H7Zm4-1V5h2v6h-2Z" /></S16>,
+  check: <S16><path fill="currentColor" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm-.8 9.2L4.8 7.8l1.4-1.4l1 1l2.6-2.6l1.4 1.4l-4 4Z" /></S16>,
+  swap: <S16><path fill="currentColor" d="M4.5 3.5h6.2L9.3 2.1l1.4-1.4L14.4 4.4l-3.7 3.7l-1.4-1.4l1.4-1.4H4.5v-2Zm7 9H5.3l1.4 1.4l-1.4 1.4L1.6 11.6l3.7-3.7l1.4 1.4l-1.4 1.4h6.2v2Z"/></S16>,
+  triangle: <S16><path fill="currentColor" d="M8 1.5L15 14H1L8 1.5Zm1 9.5H7v2h2v-2Zm0-6H7v5h2V5Z"/></S16>,
+  bolt: <S16><path fill="currentColor" d="M9.5 1L3 9h4l-1 6l6.5-8H9.3l.2-6Z" /></S16>,
+} as const;
 
 function CrewBoard({ state, names, startCall, focusItem }: { state: ConsoleState; names: Names; startCall: (k: string, m: 'briefing' | 'callup') => boolean; focusItem: (id: string) => void }) {
   const r = state.readiness;
@@ -159,21 +208,29 @@ function CrewCard({ c, state, startCall, focusItem }: { c: CrewState; state: Con
   useEffect(() => { if (prevStatus.current !== c.status) { setFlash(true); const x = setTimeout(() => setFlash(false), 650); prevStatus.current = c.status; return () => clearTimeout(x); } }, [c.status]);
   const calls = useRef(c.activeCalls);
   useEffect(() => { if (c.activeCalls > calls.current) setOpening(false); calls.current = c.activeCalls; }, [c.activeCalls]);
-  const [cls, icon, label] = c.activeCalls && c.awaitingId ? ['c-warn', '◌', t('crew.awaiting_id')]
-    : c.onHold && c.activeCalls ? ['c-info', '◉', t('crew.on_hold')] : STATUS[c.status];
-  const items = state.inbox.filter(i => i.crewKey === m.key);
-  const qs = items.filter(i => i.kind === 'question' && i.status === 'pending');
-  const reqs = items.filter(i => i.kind === 'request');
-  const covered = c.topics.filter(x => x.covered).map(x => x.name); const notCov = c.topics.filter(x => !x.covered).map(x => x.name);
-  const reqStatus = (i: InboxItem) => ({ pending: 'ממתין', approved: 'אושר', rejected: 'נדחה', forwarded: 'הועבר', answered: 'נענתה', misrouted: 'יעד שגוי' })[i.status];
+  const view = c.activeCalls && c.awaitingId ? { cls: 'c-warn', icon: ICON.hourglass, label: t('crew.awaiting_id') }
+    : c.onHold && c.activeCalls ? { cls: 'c-info', icon: ICON.pause, label: t('crew.on_hold'), tint: true }
+      : c.status === 'not_called' ? { cls: 'c-muted', icon: ICON.empty, label: t('crew.status.not_called') }
+        : c.status === 'in_call' ? { cls: 'c-info', icon: ICON.wave, label: t('crew.status.in_call'), tint: true }
+          : c.status === 'briefed' ? { cls: 'c-ok', icon: ICON.check, label: t('crew.status.briefed') }
+            : { cls: 'c-muted', icon: ICON.swap, label: t('crew.status.replaced') };
+  const replaced = c.status === 'replaced';
+  const inCall = c.activeCalls > 0 || c.status === 'in_call';
+  const coveredCount = c.topics.filter(x => x.covered).length;
+  const topicSummary = `נושאים: ${coveredCount} מתוך ${c.topics.length} כוסו`;
+  const flashTint = view.cls === 'c-ok' ? 'var(--ok-tint)'
+    : view.cls === 'c-warn' ? 'var(--warn-tint)'
+      : view.cls === 'c-danger' ? 'var(--danger-tint)'
+        : view.cls === 'c-info' ? 'var(--info-tint)'
+          : 'var(--raised)';
   const onCall = () => { if (startCall(m.key, 'briefing')) { setOpening(true); setTimeout(() => setOpening(false), 4000); } };
   const sub = [cmd ? 'מפקד' : roleOf(m), m.formationLead ? 'מוביל מבנה' : null, m.callsign].filter(Boolean).join(' · ');
   return (
-    <li className={`card${cmd ? ' cmd' : ''}${flash ? ' flash' : ''}`}>
+    <li className={`card${cmd ? ' cmd' : ''}${flash ? ' flash' : ''}${inCall ? ' in-call' : ''}`} style={flash ? ({ ['--flash' as any]: flashTint } as any) : undefined}>
       <div className="card-row">
-        <h3 className="grow">{m.name}</h3>
-        <span className={`pill ${cls}`}><span aria-hidden="true">{icon}</span>{label}</span>
-        {c.activeCalls > 0 && <span className="pill c-info">{t('crew.active_call')}</span>}
+        {inCall && <span className="crew-wave" aria-hidden="true">{ICON.wave}</span>}
+        <h3 className={`grow${replaced ? ' strike' : ''}`}>{m.name}</h3>
+        <span className={`pill ${view.cls}${view.tint ? ' tint' : ''}`}>{view.icon}{view.label}</span>
         <button className={cmd ? 'btn-secondary' : 'btn-call'} onClick={onCall} disabled={opening} aria-busy={opening} aria-label={`${t('crew.call')} עם ${m.name}`}>
           {opening ? <><span className="spin" aria-hidden="true" />{t('crew.call.opening')}</> : <><span aria-hidden="true">📞</span>{t('crew.call')}</>}
         </button>
@@ -182,14 +239,9 @@ function CrewCard({ c, state, startCall, focusItem }: { c: CrewState; state: Con
         <span className="grow">{sub}{m.aircraft && <> · <bdi className="mono">{m.aircraft}</bdi></>} · <bdi className="mono" dir="ltr">{m.key}</bdi></span>
         {c.etaMin !== undefined && <span className="num">{c.etaMin < 5 ? t('crew.eta.arrived') : t('crew.eta', { n: c.etaMin })}</span>}
       </div>
-      {!cmd && <div className="chips" aria-label={`נושאים שכוסו: ${covered.join(', ') || 'אין'}. טרם כוסו: ${notCov.join(', ') || 'אין'}`} role="group">
-        <span className="muted" aria-hidden="true">{t('crew.topics')}:</span>
-        {c.topics.map(x => <span key={x.name} aria-hidden="true" className={`chip ${x.covered ? 'on' : 'off'}`}>{x.name} {x.covered ? '✓' : '–'}</span>)}
-      </div>}
-      {(qs.length > 0 || reqs.length > 0 || c.flags.length > 0) && <div className="counters">
-        {qs.length > 0 && <button onClick={() => focusItem(qs[0].id)}><span aria-hidden="true">❓ </span>{t('crew.questions', { n: qs.length })}</button>}
-        {reqs.length > 0 && <button onClick={() => focusItem(reqs[0].id)}><span aria-hidden="true">📋 </span>{t('crew.requests', { n: reqs.length, status: reqStatus(reqs[0]) })}</button>}
-        {c.flags.map(f => <span key={f} className="c-warn"><span aria-hidden="true">⚠ </span>{f}</span>)}
+      {!cmd && c.topics.length > 0 && <div className="topic-dots" role="group" aria-label={topicSummary}>
+        <span className="sr-only">{topicSummary}</span>
+        {c.topics.map(x => <span key={x.name} className={`topic-dot ${x.covered ? 'on' : 'off'}`} title={x.name} aria-hidden="true" />)}
       </div>}
     </li>
   );
@@ -247,23 +299,54 @@ export function InboxCard({ i, seq, names, state, now, offline, startCall, onFoc
   const [failed, setFailed] = useState<null | (() => void)>(null);
   const [mode, setMode] = useState<null | 'reject' | 'forward' | 'reply'>(null);
   const [text, setText] = useState('');
-  const ctaRef = useRef<HTMLButtonElement>(null); const wantCta = useRef(false);
+  const ctaRef = useRef<HTMLButtonElement>(null);
+  const [focusReq, setFocusReq] = useState<null | 'after' | 'cta'>(null);
   const who = names.get(i.crewKey); const whoName = who?.name ?? i.crewKey;
   const repl = i.suggestedReplacement ? state.standby.find(s => s.member.key === i.suggestedReplacement) : undefined;
   const send = (action: 'approve' | 'reject' | 'forward' | 'answer', extra: { note?: string; to?: string } = {}) => {
+    if (offline || sending) return;
     const run = async () => {
+      const immediateFocus = action !== 'approve' && mode !== null;
+      if (immediateFocus) { setMode(null); setFocusReq('after'); }
       setSending(action); setSentAt(Date.now()); setFailed(null);
       try {
-        await post('/api/decisions', { requestId: i.id, action, ...extra }); setMode(null);
-        if (action === 'approve' && repl) wantCta.current = true; // focus goes to the call-up CTA once the channel confirms
-        else requestAnimationFrame(() => focusAfterDecision(i.id)); // buttons are gone: move focus, don't drop it to <body>
+        await post('/api/decisions', { requestId: i.id, action, ...extra });
+        if (action === 'approve' && repl) setFocusReq('cta'); // focus moves to the call-up CTA once it's rendered
+        else if (!immediateFocus) setFocusReq('after'); // once the acted-on buttons are gone, move focus immediately (never to <body>)
       }
       catch { setFailed(() => run); } finally { setSending(null); }
     };
     run();
   };
-  // "Approved" is rendered only from channel state (i.decision), never from the HTTP response.
-  useEffect(() => { if (i.decision && wantCta.current) { wantCta.current = false; requestAnimationFrame(() => ctaRef.current?.focus()); } }, [i.decision]);
+  useLayoutEffect(() => {
+    if (!sending) return;
+    let alive = true;
+    const ensure = () => {
+      if (!alive) return;
+      const ae = document.activeElement as HTMLElement | null;
+      if (ae && ae.tagName.toLowerCase() !== 'body') return;
+      const root = document.getElementById(`item-${i.id}`);
+      const btn = root?.querySelector<HTMLButtonElement>('button[aria-busy="true"], .actions button, .menu button, button');
+      btn?.focus();
+    };
+    // Some browsers drop focus to <body> on React re-commit while a focused button is "busy".
+    // Re-check briefly during the in-flight period so focus never becomes <body>.
+    ensure();
+    const hs = [0, 30, 80, 150, 300, 600].map(ms => setTimeout(ensure, ms));
+    return () => { alive = false; hs.forEach(clearTimeout); };
+  }, [sending, i.id]);
+  useLayoutEffect(() => {
+    if (focusReq !== 'after') return;
+    focusAfterDecision(i.id);
+    setFocusReq(null);
+  }, [focusReq, i.id]);
+  useLayoutEffect(() => {
+    if (focusReq !== 'cta') return;
+    // "Approved" is rendered only from channel state (i.decision), never from the HTTP response.
+    if (i.status === 'approved' && repl && repl.status !== 'called' && ctaRef.current) { ctaRef.current.focus(); setFocusReq(null); return; }
+    // If the CTA won't render, fall back to the normal focus rule.
+    if (i.decision && (!repl || repl.status === 'called')) { focusAfterDecision(i.id); setFocusReq(null); }
+  }, [focusReq, i.decision, i.status, i.id, repl?.status]);
   const time = i.decision ? hhmm(i.decision.at) : '';
   const decided = i.decision && ({
     approved: t('inbox.approved', { time, name: whoName }), rejected: t('inbox.rejected', { time }),
@@ -275,39 +358,39 @@ export function InboxCard({ i, seq, names, state, now, offline, startCall, onFoc
   const waited = sending ? now - sentAt : 0;
   const busy = (a: string, label: string) => sending === a ? <><span className="spin" aria-hidden="true" />{waited > 10000 ? t('inbox.waiting_channel') : t('inbox.sending')}</> : label;
   return (
-    <li id={`item-${i.id}`} data-req={i.id} title={i.id} tabIndex={-1} className={`item st-${i.status}`} onFocus={onFocusIn} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onFocusOut(); }}
+    <li id={`item-${i.id}`} data-req={i.id} title={i.id} tabIndex={-1} className={`item kind-${i.kind} st-${i.status}`} onFocus={onFocusIn} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onFocusOut(); }}
       aria-labelledby={`item-${i.id}-h`}>
       <div className="card-row">
         <h3 id={`item-${i.id}-h`} className="grow"><span aria-hidden="true">{i.kind === 'request' ? '📋 ' : '❓ '}</span>
           <bdi>{t(i.kind === 'request' ? 'inbox.seq_request' : 'inbox.seq_question', { n: seq })}</bdi>{i.type && ` · ${i.type}`} <span className="sr-only">מ{whoName}</span></h3>
-        {/גבוה/.test(i.urgency) && <span className="pill c-danger"><span aria-hidden="true">!</span>{t('inbox.urgent')}</span>}
+        {/גבוה/.test(i.urgency) && <span className="pill c-danger">{ICON.triangle}{t('inbox.urgent')}</span>}
         <time dateTime={i.at} title={hhmmss(i.at)} className="sub">{ago(i.at, now)}</time>
       </div>
-      <div className="sub">{t('inbox.from', { name: whoName, callsign: who?.callsign ?? '' })}</div>
-      <blockquote>״{i.text}״</blockquote>
       {i.suggestedReplacement !== undefined && (repl
         ? <div className="repl"><span className="label">{t('inbox.replacement')}: </span>{repl.member.name} · {roleOf(repl.member)}{repl.member.availableAt && <> · התייצבות <time>{repl.member.availableAt}</time></>}</div>
         : <div className="repl c-warn">{t('inbox.no_standby')}</div>)}
+      <div className="sub">{t('inbox.from', { name: whoName, callsign: who?.callsign ?? '' })}</div>
+      <blockquote>״{i.text}״</blockquote>
       {decided && <p className={i.status === 'rejected' || i.status === 'misrouted' ? 'c-danger' : 'c-ok'} style={{ margin: 0 }}>{decided}{i.decision?.note && i.status !== 'forwarded' && ` · ${i.decision.note}`}{i.delivered && <> · <span className="pill c-ok">✓ {t('inbox.delivered')}</span></>}</p>}
       {i.status === 'approved' && repl && repl.status !== 'called' &&
         <button ref={ctaRef} className="btn-call" onClick={() => startCall(repl.member.key, 'callup')}><span aria-hidden="true">📞</span>{t('inbox.call_replacement', { name: repl.member.name })}</button>}
       {i.status === 'pending' && <>
         {mode === null && <div className="actions">
           {i.kind === 'request' ? <>
-            <button className="btn-approve" disabled={disabled} aria-busy={sending === 'approve'} onClick={() => send('approve')} aria-label={`${t('inbox.approve')} בקשה של ${whoName}`} title={offline ? t('inbox.offline') : undefined}>{busy('approve', `✓ ${t('inbox.approve')}`)}</button>
-            <button className="btn-outline-danger" disabled={disabled} onClick={() => { setMode('reject'); setText(''); }} aria-label={`${t('inbox.reject')} בקשה של ${whoName}`}>✕ {t('inbox.reject')}</button>
-          </> : <button className="btn-primary" disabled={disabled} onClick={() => { setMode('reply'); setText(''); }} aria-label={`${t('inbox.reply')} לשאלה של ${whoName}`}>{t('inbox.reply')}</button>}
-          <button disabled={disabled} onClick={() => setMode('forward')} aria-label={`${t('inbox.forward')} ${i.kind === 'request' ? 'בקשה' : 'שאלה'} של ${whoName}`}><span aria-hidden="true" style={{ display: 'inline-block', transform: 'scaleX(-1)' }}>↗</span>{t('inbox.forward')}</button>
+            <button className="btn-approve" aria-disabled={disabled} aria-busy={sending === 'approve'} onClick={() => send('approve')} aria-label={`${t('inbox.approve')} בקשה של ${whoName}`} title={offline ? t('inbox.offline') : undefined}>{busy('approve', `✓ ${t('inbox.approve')}`)}</button>
+            <button className="btn-outline-danger" aria-disabled={disabled} onClick={() => { if (!disabled) { setMode('reject'); setText(''); } }} aria-label={`${t('inbox.reject')} בקשה של ${whoName}`}>✕ {t('inbox.reject')}</button>
+          </> : <button className="btn-primary" aria-disabled={disabled} onClick={() => { if (!disabled) { setMode('reply'); setText(''); } }} aria-label={`${t('inbox.reply')} לשאלה של ${whoName}`}>{t('inbox.reply')}</button>}
+          <button aria-disabled={disabled} onClick={() => { if (!disabled) setMode('forward'); }} aria-label={`${t('inbox.forward')} ${i.kind === 'request' ? 'בקשה' : 'שאלה'} של ${whoName}`}><span aria-hidden="true" style={{ display: 'inline-block', transform: 'scaleX(-1)' }}>↗</span>{t('inbox.forward')}</button>
         </div>}
         {(mode === 'reject' || mode === 'reply') && <form className="actions" onSubmit={e => { e.preventDefault(); send(mode === 'reject' ? 'reject' : 'answer', { note: text.trim() || undefined }); }}
           onKeyDown={e => { if (e.key === 'Escape') setMode(null); }}>
           <label style={{ inlineSize: '100%' }}>{mode === 'reject' ? t('inbox.reject_reason') : t('inbox.reply_label')}
             <textarea autoFocus rows={2} value={text} onChange={e => setText(e.target.value)} required={mode === 'reply'} maxLength={500} /></label>
-          <button type="submit" className={mode === 'reject' ? 'btn-reject' : 'btn-primary'} disabled={disabled} aria-busy={!!sending}>{busy(mode === 'reject' ? 'reject' : 'answer', mode === 'reject' ? t('inbox.send_reject') : t('inbox.send_reply'))}</button>
+          <button type="submit" className={mode === 'reject' ? 'btn-reject' : 'btn-primary'} aria-disabled={disabled} aria-busy={!!sending}>{busy(mode === 'reject' ? 'reject' : 'answer', mode === 'reject' ? t('inbox.send_reject') : t('inbox.send_reply'))}</button>
           <button type="button" onClick={() => setMode(null)}>{t('inbox.cancel')}</button>
         </form>}
         {mode === 'forward' && <div className="menu" role="group" aria-label={`${t('inbox.forward')} אל`} onKeyDown={e => { if (e.key === 'Escape') setMode(null); }}>
-          {FORWARD_TO.map((to, n) => <button key={to} autoFocus={n === 0} disabled={disabled} onClick={() => send('forward', { to: to.replace(/^ל/, '') })}>{busy('forward', to)}</button>)}
+          {FORWARD_TO.map((to, n) => <button key={to} autoFocus={n === 0} aria-disabled={disabled} aria-busy={sending === 'forward'} onClick={() => send('forward', { to: to.replace(/^ל/, '') })}>{busy('forward', to)}</button>)}
           <button onClick={() => setMode(null)}>{t('inbox.cancel')}</button>
         </div>}
         {sending && waited > 30000 && <p className="muted" style={{ margin: 0 }}>{t('inbox.slow_flow')}</p>}
@@ -322,13 +405,18 @@ function StandbyPanel({ standby, names, startCall }: { standby: StandbyState[]; 
   if (!standby.length) return <p className="muted">{t('standby.empty')}</p>;
   return <ul className="cards" role="list">{standby.map(s => {
     const m = s.member; const replaces = s.replacesKey ? names.get(s.replacesKey) : undefined;
-    const assigned = ['c-warn', '⇄', t('standby.assigned', { name: replaces ? `${replaces.name} · ${replaces.callsign ?? ''}` : '' })];
-    const st = s.status !== 'in_callup' && s.awaitingId && !s.callup ? ['c-warn', '◌', t('crew.awaiting_id')]
-      : s.callup ? ['c-ok', '✓', t('standby.called')] // only from the channel's "הקפצה מכוננות" record
-      : { available: ['c-ok', '●', isFemale(m.name) ? 'זמינה' : 'זמין'], assigned, in_callup: ['c-info', '◉', t('standby.in_callup')], called: assigned }[s.status];
+    const assigned = { cls: 'c-warn', icon: ICON.swap, label: t('standby.assigned', { name: replaces ? `${replaces.name} · ${replaces.callsign ?? ''}` : '' }) };
+    const st = s.status !== 'in_callup' && s.awaitingId && !s.callup ? { cls: 'c-warn', icon: ICON.hourglass, label: t('crew.awaiting_id') }
+      : s.callup ? { cls: 'c-accent', icon: ICON.bolt, label: `${t('standby.called')} ✓` } // only from the channel's "הקפצה מכוננות" record
+        : {
+          available: { cls: 'c-ok', icon: ICON.dot, label: isFemale(m.name) ? 'זמינה' : 'זמין' },
+          assigned,
+          in_callup: { cls: 'c-info', icon: ICON.wave, label: t('standby.in_callup'), tint: true },
+          called: assigned,
+        }[s.status];
     const primary = s.status === 'assigned';
     return <li key={m.key} className="card">
-      <div className="card-row"><h3 className="grow">{m.name}</h3><span className={`pill ${st[0]}`}><span aria-hidden="true">{st[1]}</span>{st[2]}</span></div>
+      <div className="card-row"><h3 className="grow">{m.name}</h3><span className={`pill ${st.cls}${(st as any).tint ? ' tint' : ''}`}>{st.icon}{st.label}</span></div>
       <div className="sub">{roleOf(m)}{m.qualifications?.length ? ` · ${m.qualifications.join(', ')}` : ''}</div>
       {m.availableAt && <div className="sub">{t('standby.report', { time: '' })}<time>{m.availableAt}</time></div>}
       <div><button className={primary ? 'btn-call' : ''} onClick={() => startCall(m.key, 'callup')} aria-label={`${t('standby.call')} ל${m.name}`}><span aria-hidden="true">📞</span>{t('standby.call')}</button></div>

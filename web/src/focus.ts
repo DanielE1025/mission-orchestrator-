@@ -7,9 +7,24 @@ export function nextFocusId(items: { id: string; pending: boolean }[], current: 
   return (after ?? before)?.id ?? null;
 }
 
+function firstActionableButton(root: HTMLElement): HTMLButtonElement | null {
+  const visible = (el: Element) => {
+    const e = el as HTMLElement;
+    return !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  };
+  const ok = (b: HTMLButtonElement) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && visible(b);
+  const prefer = root.querySelectorAll<HTMLButtonElement>('.actions button, .menu button');
+  for (const b of prefer) if (ok(b)) return b;
+  const any = root.querySelectorAll<HTMLButtonElement>('button');
+  for (const b of any) if (ok(b)) return b;
+  return null;
+}
+
 export function focusAfterDecision(current: string, doc: Document = document): void {
-  const items = [...doc.querySelectorAll<HTMLElement>('#inbox-panel li.item')].map(el => ({ id: el.dataset.req ?? '', pending: el.classList.contains('st-pending') }));
+  const cards = [...doc.querySelectorAll<HTMLElement>('#inbox-panel li.item')];
+  const items = cards.map(el => ({ id: el.dataset.req ?? '', pending: el.classList.contains('st-pending') }));
   const id = nextFocusId(items, current);
-  const el = (id && doc.getElementById(`item-${id}`)) || doc.getElementById('inbox-h');
+  const card = (id && doc.getElementById(`item-${id}`)) as HTMLElement | null;
+  const el = (card && firstActionableButton(card)) || doc.getElementById('inbox-h');
   el?.focus();
 }

@@ -6,6 +6,10 @@ import { createRoot } from 'react-dom/client';
 import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack } from 'livekit-client';
 import { redactCodes } from '../../server/bus/parse';
 import { roleOf, t } from './he';
+import '@fontsource/heebo/400.css';
+import '@fontsource/heebo/500.css';
+import '@fontsource/heebo/700.css';
+import '@fontsource/heebo/800.css';
 import './styles.css';
 
 type Phase = 'loading' | 'connecting' | 'prebinding' | 'mic_permission' | 'agent_speaking' | 'listening' | 'thinking' | 'on_hold' | 'ended' | 'error';
@@ -135,15 +139,27 @@ function Call() {
   // Voice indicator (§3.5): colour + always the status text beside it, never colour alone.
   const orb: Record<Phase, string> = { loading: 'c-muted', connecting: 'c-muted', prebinding: 'c-warn', mic_permission: 'c-warn',
     agent_speaking: 'c-info', listening: 'c-ok', thinking: 'c-accent', on_hold: 'c-muted', ended: 'c-muted', error: 'c-danger' };
-  const pulse = shown === 'agent_speaking' || shown === 'listening';
+  const speaking = shown === 'agent_speaking';
   return (
     <div className="call">
       <header>
-        <h1>{info?.mode === 'callup' ? t('call.callup_title', { name: info.member.name }) : info?.member.name ?? '…'}</h1>
-        {info && <p className="muted">{roleOf(info.member)}{info.member.callsign && ` · ${info.member.callsign}`}</p>}
+        <div className="call-head">
+          <div>
+            <h1>{info?.mode === 'callup' ? t('call.callup_title', { name: info.member.name }) : info?.member.name ?? '…'}</h1>
+            {info && <p className="muted">{roleOf(info.member)}{info.member.callsign && ` · ${info.member.callsign}`}</p>}
+          </div>
+          <img className="call-jeen" src="/brand/jeen.svg" alt="Jeen" height={20} width={80} />
+        </div>
       </header>
       <main>
-      <div className={`orb ${orb[shown]}${pulse ? ' pulse' : ''}`} aria-hidden="true" />
+      <div className={`voice ${orb[shown]}${speaking ? ' speaking' : ''}`} aria-hidden="true">
+        <div className="voice-core" />
+        {speaking && <>
+          <div className="voice-ring r1" />
+          <div className="voice-ring r2" />
+          <div className="voice-ring r3" />
+        </>}
+      </div>
       <p className={`phase ${orb[shown]}`} role="status" aria-live="polite">{status[shown]}</p>
       {shown === 'prebinding' && <p className="muted">המתן עד שהסוכן יפנה אליך בשמך</p>}
       {['listening', 'agent_speaking', 'thinking'].includes(shown) && <p className="muted">{t('call.id_hint')}</p>}

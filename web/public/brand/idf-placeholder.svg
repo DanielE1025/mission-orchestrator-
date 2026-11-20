@@ -1,0 +1,6 @@
+<!-- placeholder: replace with official file from Daniel -->
+<!-- NOT the IDF emblem; neutral outline only until Daniel provides the official file and confirms permission. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 48" role="img" aria-label="צה״ל">
+  <path d="M20 2 L37 8 V22 C37 34 29 42 20 46 C11 42 3 34 3 22 V8 Z" fill="none" stroke="#E6EDF3" stroke-width="2"/>
+  <text x="20" y="28" text-anchor="middle" font-family="Heebo, 'Arial Hebrew', sans-serif" font-size="10" font-weight="700" fill="#E6EDF3">צה״ל</text>
+</svg>

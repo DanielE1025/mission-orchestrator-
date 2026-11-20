@@ -9,17 +9,25 @@ describe('A11Y-1 focus after decision', () => {
   it('goes to the next pending card', () => expect(nextFocusId(items, 'B')).toBe('D'));
   it('falls back to the previous pending card', () => expect(nextFocusId(items, 'D')).toBe('B'));
   it('returns null when nothing else is pending', () => expect(nextFocusId([{ id: 'X', pending: true }], 'X')).toBeNull());
-  it('focuses the next card element, else #inbox-h', () => {
-    const mk = (id: string, pending: boolean) => ({ dataset: { req: id }, classList: { contains: (c: string) => pending && c === 'st-pending' }, focus: vi.fn() });
-    const cards = [mk('B', true), mk('D', true)]; const h = { focus: vi.fn() };
+  it('focuses the next card’s first actionable button, else #inbox-h', () => {
+    const mkBtn = () => ({ disabled: false, getAttribute: () => null, offsetWidth: 10, offsetHeight: 10, getClientRects: () => [1], focus: vi.fn() });
+    const mk = (id: string, pending: boolean, btn?: any) => ({
+      dataset: { req: id },
+      classList: { contains: (c: string) => pending && c === 'st-pending' },
+      querySelectorAll: (sel: string) => (sel.includes('button') ? (btn ? [btn] : []) : []),
+    });
+    const btnD = mkBtn();
+    const cards = [mk('B', true), mk('D', true, btnD)];
+    const h = { focus: vi.fn() };
     const doc = { querySelectorAll: () => cards, getElementById: (x: string) => x === 'item-D' ? cards[1] : x === 'inbox-h' ? h : null } as unknown as Document;
-    focusAfterDecision('B', doc); expect(cards[1].focus).toHaveBeenCalledOnce(); expect(h.focus).not.toHaveBeenCalled();
+    focusAfterDecision('B', doc); expect(btnD.focus).toHaveBeenCalledOnce(); expect(h.focus).not.toHaveBeenCalled();
     const doc2 = { querySelectorAll: () => [mk('B', true)], getElementById: (x: string) => x === 'inbox-h' ? h : null } as unknown as Document;
     focusAfterDecision('B', doc2); expect(h.focus).toHaveBeenCalledOnce();
   });
   it('InboxCard moves focus on every non-CTA decision', () => {
     const src = readFileSync(new URL('../web/src/App.tsx', import.meta.url), 'utf8');
-    expect(src).toMatch(/if \(action === 'approve' && repl\) wantCta\.current = true;[^\n]*\n\s*else requestAnimationFrame\(\(\) => focusAfterDecision\(i\.id\)\)/);
+    expect(src).toContain("setFocusReq('cta')");
+    expect(src).toContain("setFocusReq('after')");
   });
 });
 
