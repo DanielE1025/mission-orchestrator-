@@ -12,5 +12,9 @@ describe('Branding + reduced motion', () => {
     const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none !important;[\s\S]*transition: none !important;/);
   });
+  it('never uses --brand as a text color', () => {
+    const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+    expect(css).not.toMatch(/color:\s*var\(--brand\)/);
+  });
 });
 

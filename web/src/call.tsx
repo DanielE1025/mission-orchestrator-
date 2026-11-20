@@ -6,10 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack } from 'livekit-client';
 import { redactCodes } from '../../server/bus/parse';
 import { roleOf, t } from './he';
-import '@fontsource/heebo/400.css';
-import '@fontsource/heebo/500.css';
-import '@fontsource/heebo/700.css';
-import '@fontsource/heebo/800.css';
+import './fonts.css';
 import './styles.css';
 
 type Phase = 'loading' | 'connecting' | 'prebinding' | 'mic_permission' | 'agent_speaking' | 'listening' | 'thinking' | 'on_hold' | 'ended' | 'error';

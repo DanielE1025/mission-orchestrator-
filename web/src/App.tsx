@@ -134,31 +134,34 @@ function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state
   void names;
   const canReset = state?.meta.resetEnabled ?? true;
   return (
-    <header className="top">
-      <div className="top-title">
-        <img className="brand" src="/brand/idf-placeholder.svg" alt="צה״ל" height={32} width={120} />
-        <h1>{t('app.title')} <span className="tag" aria-label={t('app.sim')} lang="en" dir="ltr">SIM</span></h1>
-      </div>
-      <span className="spacer" />
-      <time className="muted" aria-hidden="true">{hhmm(new Date(now).toISOString())}</time>
-      <span className={`conn ${connView[0]}`}><span className={`dot${conn === 'live' ? ' pulse' : ''}`} aria-hidden="true" />
-        <span role={conn === 'down' ? 'status' : undefined}>{connView[1]}</span></span>
-      {conn === 'down' && <button className="sm" onClick={reconnect}>{t('conn.retry')}</button>}
-      {/* Disabled-but-focusable in live mode without MBC_ALLOW_LIVE_RESET (UX-SPEC: no raw 403). */}
-      <button ref={resetBtn} className="btn-secondary" aria-disabled={!canReset} aria-describedby={canReset ? undefined : 'reset-off'}
-        title={canReset ? undefined : t('reset.disabled_live')} onClick={() => { if (canReset) dlg.current?.showModal(); }}>{t('reset.button')}</button>
-      <span className="vdiv" aria-hidden="true" />
-      <img className="brand brand-jeen" src="/brand/jeen.svg" alt="Jeen" height={32} width={120} />
-      {!canReset && <span id="reset-off" className="sr-only">{t('reset.disabled_live')}</span>}
-      <dialog ref={dlg} aria-labelledby="reset-t" onClose={() => resetBtn.current?.focus()}>
-        <h2 id="reset-t">{t('reset.title')}</h2>
-        <p>{t('reset.body')}</p>
-        <div className="actions">
-          <button autoFocus onClick={() => dlg.current?.close()}>{t('inbox.cancel')}</button>
-          <button className="btn-reject" onClick={doReset} disabled={busy} aria-busy={busy}>{busy && <span className="spin" aria-hidden="true" />}{t('reset.confirm')}</button>
+    <>
+      <header className="top">
+        <div className="top-title">
+          <img className="brand brand-jeen" src="/brand/jeen.svg" alt="Jeen" height={28} width={120} />
+          <span className="vdiv" aria-hidden="true" />
+          <img className="brand" src="/brand/idf-placeholder.svg" alt="צה״ל" height={28} width={120} />
+          <h1>{t('app.title')} <span className="tag" aria-label={t('app.sim')} lang="en" dir="ltr">SIM</span></h1>
         </div>
-      </dialog>
-    </header>
+        <span className="spacer" />
+        <time className="muted" aria-hidden="true">{hhmm(new Date(now).toISOString())}</time>
+        <span className={`conn ${connView[0]}`}><span className={`dot${conn === 'live' ? ' pulse' : ''}`} aria-hidden="true" />
+          <span role={conn === 'down' ? 'status' : undefined}>{connView[1]}</span></span>
+        {conn === 'down' && <button className="sm" onClick={reconnect}>{t('conn.retry')}</button>}
+        {/* Disabled-but-focusable in live mode without MBC_ALLOW_LIVE_RESET (UX-SPEC: no raw 403). */}
+        <button ref={resetBtn} className="btn-secondary" aria-disabled={!canReset} aria-describedby={canReset ? undefined : 'reset-off'}
+          title={canReset ? undefined : t('reset.disabled_live')} onClick={() => { if (canReset) dlg.current?.showModal(); }}>{t('reset.button')}</button>
+        {!canReset && <span id="reset-off" className="sr-only">{t('reset.disabled_live')}</span>}
+        <dialog ref={dlg} aria-labelledby="reset-t" onClose={() => resetBtn.current?.focus()}>
+          <h2 id="reset-t">{t('reset.title')}</h2>
+          <p>{t('reset.body')}</p>
+          <div className="actions">
+            <button autoFocus onClick={() => dlg.current?.close()}>{t('inbox.cancel')}</button>
+            <button className="btn-reject" onClick={doReset} disabled={busy} aria-busy={busy}>{busy && <span className="spin" aria-hidden="true" />}{t('reset.confirm')}</button>
+          </div>
+        </dialog>
+      </header>
+      <div className="top-grad" aria-hidden="true" />
+    </>
   );
 }
 
