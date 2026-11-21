@@ -2,22 +2,11 @@
    Product UI uses line icons (no emoji). Paths follow Lucide (ISC), 24×24, stroke 1.75. */
 import type { ReactNode } from 'react';
 
-/** The Jeen mark: tall lavender tile, coral tile, orange square (matches the official logo). */
-export function JeenMark({ size = 28 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 401 401" width={size} height={size} aria-hidden="true" focusable="false">
-      <rect x="0" y="65" width="185" height="335" rx="30" fill="#E7B5EA" />
-      <rect x="217" y="0" width="184" height="216" rx="30" fill="#E25B4D" />
-      <rect x="214" y="248" width="152" height="152" rx="28" fill="#F4A955" />
-    </svg>
-  );
-}
-
 /** Mark + "Jeen" wordmark. Always LTR, even inside the RTL console. */
 export function JeenLogo({ size = 28 }: { size?: number }) {
   return (
     <span className="jeen-logo" dir="ltr" lang="en" role="img" aria-label="Jeen">
-      <JeenMark size={size} />
+      <img className="brand" src="/brand/jeen-mark.svg" alt="" aria-hidden="true" height={size} width={size} />
       <span className="jeen-word" aria-hidden="true">Jeen</span>
     </span>
   );
@@ -39,9 +28,10 @@ export type IconName = keyof typeof PATHS;
 
 /** Decorative icon (always aria-hidden: the text or aria-label beside it carries the meaning). */
 export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
+  const flip = name === 'forward' || name === 'reset';
   return (
     <svg
-      className={`icon${className ? ` ${className}` : ''}`}
+      className={`icon${flip ? ' rtl-flip' : ''}${className ? ` ${className}` : ''}`}
       viewBox="0 0 24 24"
       width={size}
       height={size}

@@ -14,7 +14,8 @@ describe('header copy (Daniel): "לוח בקרה", no MBC / מסוף פיקוד 
   });
   it('single H1 ("לוח בקרה") and a main landmark with a skip-link target', () => {
     expect((src.match(/<h1\b/g) ?? []).length).toBe(1);
-    expect(src).toMatch(/<h1>[\s\S]*\{t\('app\.title'\)\}[\s\S]*<\/h1>/);
+    // h1 accessible name must be exactly "לוח בקרה" (no badges inside the h1)
+    expect(src).toMatch(/<h1>\{t\('app\.title'\)\}<\/h1>/);
     expect(src).toMatch(/<main id="main" className="grid" tabIndex=\{-1\}>/);
     expect(src).toMatch(/href="#crew-h"/);
     expect(src).not.toMatch(/main-cols/);

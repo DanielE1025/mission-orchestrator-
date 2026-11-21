@@ -152,11 +152,12 @@ function HeroStrip({ state }: { state: ConsoleState | null }) {
 }
 
 /* ---------- TopBar ---------- */
-function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state: ConsoleState | null; conn: Conn; reconnect: () => void; onReset: () => void; onResetFail: () => void; names: Names }) {
+export function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state: ConsoleState | null; conn: Conn; reconnect: () => void; onReset: () => void; onResetFail: () => void; names: Names }) {
   const now = useNow(30000);
   const dlg = useRef<HTMLDialogElement>(null); const resetBtn = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const connView = { connecting: ['c-warn', 'מתחבר…'], live: ['c-ok', t('conn.live')], reconnecting: ['c-warn', t('conn.reconnecting')], down: ['c-danger', t('conn.down')] }[conn];
+  const badge = state?.meta.mode === 'mock' ? { cls: 'demo', text: t('app.demo') } : conn === 'live' ? { cls: 'live', text: 'חי' } : { cls: 'down', text: 'מנותק' };
   const doReset = async () => {
     setBusy(true);
     try { await post('/api/reset'); dlg.current?.close(); onReset(); document.getElementById('crew-h')?.focus(); }
@@ -172,10 +173,10 @@ function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state
           <span className="vdiv" aria-hidden="true" />
           <img className="brand" src="/brand/idf-placeholder.svg" alt="צה״ל" height={28} width={120} />
           <div className="top-hgroup">
-            <h1>
-              {t('app.title')}
-              <span className={`tag${state?.meta.mode === 'live' ? ' live' : ''}`}>{state?.meta.mode === 'live' ? 'חי' : 'תקינה'}</span>
-            </h1>
+            <div className="top-h1row">
+              <h1>{t('app.title')}</h1>
+              <span className={`tag ${badge.cls}`}>{badge.text}</span>
+            </div>
             <span className="sub-title"><span dir="ltr" lang="en">Mission Briefing Companion</span> · {t('app.subtitle')}</span>
           </div>
         </div>

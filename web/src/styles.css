@@ -49,6 +49,7 @@ button:hover:not(:disabled) { filter: brightness(1.06); }
 .top { display: flex; align-items: center; gap: var(--s5); padding: 0 var(--s5); background: var(--surface); border-block-end: 1px solid var(--divider); flex-wrap: nowrap; block-size: var(--top-h); }
 .top-title { display: flex; align-items: center; gap: var(--s3); min-inline-size: 0; }
 .top .top-hgroup { display: flex; flex-direction: column; gap: 0; white-space: nowrap; }
+.top-h1row { display: flex; align-items: baseline; gap: var(--s3); min-inline-size: 0; flex-wrap: wrap; }
 .top .top-hgroup h1 { font-weight: 700; font-size: var(--fs-lg); line-height: 1.15; margin: 0; }
 .top .top-hgroup .sub-title { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
 .top-status { display: flex; align-items: center; gap: var(--s4); }
@@ -56,8 +57,11 @@ button:hover:not(:disabled) { filter: brightness(1.06); }
 .jeen-logo { display: inline-flex; align-items: center; gap: 10px; }
 .jeen-word { font-weight: 700; letter-spacing: -0.02em; font-size: 20px; }
 .icon { flex: none; }
-.tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: var(--fs-xs); border: 1px solid var(--divider); background: var(--bg); margin-inline-start: var(--s2); }
+[dir="rtl"] .icon.rtl-flip { transform: scaleX(-1); }
+.tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: var(--fs-xs); border: 1px solid var(--divider); background: var(--bg); }
 .tag.live { background: #E0E7FF; border-color: #C7D2FE; color: #3730A3; }
+.tag.down { background: rgba(180,35,60,.10); border-color: rgba(180,35,60,.22); color: var(--danger); }
+.tag.demo { background: rgba(96,96,232,.12); border-color: rgba(96,96,232,.25); color: var(--brand-ink); }
 .vdiv { inline-size: 1px; block-size: 28px; background: var(--border); }
 /* demo-mode status bar (mock only): plain Hebrew, subtle, never in the title */
 .page-footer { border-block-start: 1px solid var(--divider); background: var(--bg); }
