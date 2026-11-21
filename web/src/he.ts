@@ -2,7 +2,7 @@ import { genderOf, gw } from './gender';
 export { genderOf, gw };
 // UI copy from UX-SPEC §7. {x} placeholders are filled by t().
 export const he = {
-  'app.title': 'לוח בקרה', 'app.subtitle': 'משימה SD-01', 'app.skip': 'דלג לתיבת הפיקוד', 'app.demo': 'מצב הדגמה', 'app.demo_note': 'נתונים מדומים, ללא חיבור לערוץ אמיתי',
+  'app.title': 'לוח בקרה', 'app.subtitle': 'משימה SD-01', 'app.skip': 'דלג ללוח הצוות', 'app.demo': 'מצב הדגמה', 'app.demo_note': 'נתונים מדומים, ללא חיבור לערוץ אמיתי',
   'crew.heading': 'צוות אוויר · משימה SD-01',
   'crew.status.not_called': 'לא נקרא', 'crew.status.in_call': 'בשיחה', 'crew.status.briefed': 'תדריך הושלם', 'crew.status.replaced': 'הוחלף',
   'crew.awaiting_id': 'ממתין לזיהוי', 'crew.on_hold': 'בשיחה · בהמתנה', 'crew.active_call': 'שיחה פעילה',

@@ -6,7 +6,7 @@ test('main landmark is the grid container (boxed), contains all panels, skip lin
   for (let i = 0; i < 5; i++) await request.post('/api/mock/advance', { headers: h, data: {} });
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(1200);
+  await expect(page.locator('main#main')).toBeVisible();
 
   const main = page.locator('main#main.grid');
   await expect(main).toBeVisible();

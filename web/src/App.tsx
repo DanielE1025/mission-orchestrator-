@@ -156,8 +156,11 @@ export function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: 
   const now = useNow(30000);
   const dlg = useRef<HTMLDialogElement>(null); const resetBtn = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
-  const connView = { connecting: ['c-warn', 'מתחבר…'], live: ['c-ok', t('conn.live')], reconnecting: ['c-warn', t('conn.reconnecting')], down: ['c-danger', t('conn.down')] }[conn];
-  const badge = state?.meta.mode === 'mock' ? { cls: 'demo', text: t('app.demo') } : conn === 'live' ? { cls: 'live', text: 'חי' } : { cls: 'down', text: 'מנותק' };
+  const badge =
+    state?.meta.mode === 'mock' ? { cls: 'demo', text: t('app.demo') }
+      : conn === 'live' ? { cls: 'live', text: 'חי' }
+        : conn === 'connecting' || conn === 'reconnecting' ? { cls: 'warn', text: 'מתחבר…' }
+          : { cls: 'down', text: 'מנותק' };
   const doReset = async () => {
     setBusy(true);
     try { await post('/api/reset'); dlg.current?.close(); onReset(); document.getElementById('crew-h')?.focus(); }
@@ -175,15 +178,13 @@ export function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: 
           <div className="top-hgroup">
             <div className="top-h1row">
               <h1>{t('app.title')}</h1>
-              <span className={`tag ${badge.cls}`}>{badge.text}</span>
+              <span className={`tag ${badge.cls}`} role="status" aria-live="polite" aria-atomic="true">{badge.text}</span>
             </div>
             <span className="sub-title"><span dir="ltr" lang="en">Mission Briefing Companion</span> · {t('app.subtitle')}</span>
           </div>
         </div>
         <span className="spacer" />
         <time className="muted" aria-hidden="true">{hhmm(new Date(now).toISOString())}</time>
-        <span className={`conn ${connView[0]}`}><span className={`dot${conn === 'live' ? ' pulse' : ''}`} aria-hidden="true" />
-          <span role={conn === 'down' ? 'status' : undefined}>{connView[1]}</span></span>
         {conn === 'down' && <button className="sm" onClick={reconnect}>{t('conn.retry')}</button>}
         {/* Disabled-but-focusable in live mode without MBC_ALLOW_LIVE_RESET (UX-SPEC: no raw 403). */}
         <button ref={resetBtn} className="btn-secondary" aria-disabled={!canReset} aria-describedby={canReset ? undefined : 'reset-off'}
