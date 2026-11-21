@@ -243,3 +243,25 @@ input.chk24 { inline-size: 24px; block-size: 24px; margin: 0; }
 .log-body li > .pill { flex: none; align-self: flex-start; }
 .count { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .count bdi { font-family: var(--font); }
+
+/* Mobile: stack all four panels in one column in DOM/reading order (crew → inbox → standby → log). */
+@media (max-width: 760px) {
+  body:has(.demo-bar) .grid { block-size: auto; }
+  .top { padding-inline: var(--s3); }
+  .top-title { flex-wrap: wrap; gap: var(--s3); }
+  .hero { padding-inline: var(--s3); }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-auto-flow: row;
+    padding: var(--s3);
+    block-size: auto;
+    overflow: visible;
+  }
+  .grid > .panel,
+  .grid > .log {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .grid > .panel:first-child { grid-row: auto; }
+}
