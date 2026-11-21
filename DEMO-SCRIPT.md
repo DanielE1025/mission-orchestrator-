@@ -1,3 +1,5 @@
+> **Superseded.** The current demo script is [`dashboard/DEMO-SCRIPT.md`](dashboard/DEMO-SCRIPT.md) (v6.1, Hebrew). This v5 file is kept only for its fallback section.
+
 # Demo script (about 4 minutes)
 
 Before: `MBC_MODE=live MBC_COMMANDER_ID=… MBC_ALLOW_LIVE_RESET=1 npm run demo`, open `http://127.0.0.1:4310`, and press **איפוס דמו**. All crew show "לא נקרא".
