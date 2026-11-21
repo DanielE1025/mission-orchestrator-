@@ -61,7 +61,7 @@ button.sm { min-block-size: 28px; min-inline-size: 28px; padding: 0 var(--s2); f
 [dir="rtl"] .icon.rtl-flip { transform: scaleX(-1); }
 .tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 10px; font-size: var(--fs-xs); border: 1px solid var(--divider); background: var(--bg); }
 .tag.live { background: #E0E7FF; border-color: #C7D2FE; color: #3730A3; }
-.tag.warn { background: rgba(180, 83, 9, .12); border-color: rgba(180, 83, 9, .25); color: var(--warn); }
+.tag.warn { background: rgba(180, 83, 9, .12); border-color: rgba(180, 83, 9, .25); color: var(--accent-ink); }
 .tag.down { background: rgba(180,35,60,.10); border-color: rgba(180,35,60,.22); color: var(--danger); }
 .tag.demo { background: rgba(96,96,232,.12); border-color: rgba(96,96,232,.25); color: var(--brand-ink); }
 .vdiv { inline-size: 1px; block-size: 28px; background: var(--border); }
