@@ -8,6 +8,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "build": "vite build web",
+    "start:mock": "MBC_MODE=mock PORT=4310 tsx server/index.ts",
+    "test:e2e": "npm run build && playwright test",
+    "check:dist-urls": "npm run build && node scripts/check-dist-urls.mjs",
     "start": "tsx server/index.ts"
   },
   "engines": {
@@ -15,6 +18,8 @@
   },
   "dependencies": {
     "@fastify/static": "^10.1.12",
+    "@fontsource/noto-sans-hebrew": "^5.2.6",
+    "@fontsource/urbanist": "^5.2.6",
     "fastify": "^5.12.8",
     "livekit-client": "^2.24.1",
     "react": "^19.3.1",
@@ -22,6 +27,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.56.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

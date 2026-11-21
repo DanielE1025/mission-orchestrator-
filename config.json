@@ -56,7 +56,7 @@
       "name": "סרן נועה אדלר",
       "role": "navigator",
       "standby": true,
-      "availableAt": "05:10",
+      "availableAt": "17:10",
       "qualifications": [
         "כשירה לטיסה",
         "מוסמכת על מטוסי המבנה"
@@ -67,7 +67,7 @@
       "name": "סרן גיל רוזן",
       "role": "pilot",
       "standby": true,
-      "availableAt": "05:10"
+      "availableAt": "17:10"
     }
   ],
   "doNotUse": [
