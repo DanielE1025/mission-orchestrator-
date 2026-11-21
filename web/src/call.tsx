@@ -8,6 +8,7 @@ import { redactCodes } from '../../server/bus/parse';
 import { roleOf, t } from './he';
 import { createMicGate, type MicGate } from './micgate';
 import { MuteButton } from './mutebutton';
+import { JeenLogo } from './brand';
 import './fonts.css';
 import './styles.css';
 
@@ -159,7 +160,7 @@ function Call() {
             <h1>{info?.mode === 'callup' ? t('call.callup_title', { name: info.member.name }) : info?.member.name ?? '…'}</h1>
             {info && <p className="muted">{roleOf(info.member)}{info.member.callsign && ` · ${info.member.callsign}`}</p>}
           </div>
-          <img className="call-jeen" src="/brand/jeen-on-dark.svg" alt="Jeen" height={22} width={72} />
+          <JeenLogo size={24} />
         </div>
       </header>
       <main>

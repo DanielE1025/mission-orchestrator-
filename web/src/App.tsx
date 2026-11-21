@@ -6,6 +6,7 @@ import { gw, roleOf, type Key } from './he';
 import { callAgain, noAnswer } from './callup';
 import { focusAfterDecision } from './focus';
 import { deriveHeroCounters } from './hero';
+import { Icon, JeenLogo } from './brand';
 
 type Names = Map<string, { name: string; callsign?: string }>;
 
@@ -51,7 +52,7 @@ function Console() {
   return (
     <>
       <a
-        href="#main"
+        href="#crew-h"
         className="skip"
         onClick={e => {
           e.preventDefault();
@@ -78,17 +79,20 @@ function Console() {
         {/* DOM order stays crew → inbox → standby → log (tab order §5.3); CSS places the log under the inbox. */}
         <LiveLog log={state?.log ?? null} history={state?.orphanDecisions ?? []} names={names} />
       </main>
-      {state?.meta.mode === 'mock' && <DemoBar />}
+      <footer className="page-footer">
+        <div className="disclaimer" dir="ltr" lang="en">Developed by Jeen · Chat responses may contain errors. Verify before use.</div>
+        {state?.meta.mode === 'mock' && <DemoBar />}
+      </footer>
       {toast && <div className="toast" role="status"><span>{toast.text}</span>
         {toast.retry && <button className="sm btn-primary" onClick={toast.retry}>{t('inbox.retry')}</button>}
-        <button className="sm" aria-label="סגור הודעה" onClick={() => setToast(null)}>✕</button></div>}
+        <button className="sm" aria-label="סגור הודעה" onClick={() => setToast(null)}><Icon name="x" /></button></div>}
     </>
   );
 }
 
 /** Mock mode only: a quiet, plain-Hebrew status bar instead of a "SIM" tag in the title. */
 export function DemoBar() {
-  return <footer className="demo-bar"><span className="dot" aria-hidden="true" /><strong>{t('app.demo')}</strong><span>· {t('app.demo_note')}</span></footer>;
+  return <div className="demo-bar"><span className="dot" aria-hidden="true" /><strong>{t('app.demo')}</strong><span>· {t('app.demo_note')}</span></div>;
 }
 
 /** Group counter "(n)": no inner spaces, number isolated for RTL (Rollo). */
@@ -164,12 +168,15 @@ function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state
     <>
       <header className="top">
         <div className="top-title">
-          <img className="brand brand-jeen" src="/brand/jeen-on-dark.svg" alt="Jeen" height={26} width={84} />
+          <JeenLogo size={28} />
           <span className="vdiv" aria-hidden="true" />
           <img className="brand" src="/brand/idf-placeholder.svg" alt="צה״ל" height={28} width={120} />
           <div className="top-hgroup">
-            <h1>{t('app.title')}</h1>
-            <span className="sub-title">{t('app.subtitle')}</span>
+            <h1>
+              {t('app.title')}
+              <span className={`tag${state?.meta.mode === 'live' ? ' live' : ''}`}>{state?.meta.mode === 'live' ? 'חי' : 'תקינה'}</span>
+            </h1>
+            <span className="sub-title"><span dir="ltr" lang="en">Mission Briefing Companion</span> · {t('app.subtitle')}</span>
           </div>
         </div>
         <span className="spacer" />
@@ -179,7 +186,7 @@ function TopBar({ state, conn, reconnect, onReset, onResetFail, names }: { state
         {conn === 'down' && <button className="sm" onClick={reconnect}>{t('conn.retry')}</button>}
         {/* Disabled-but-focusable in live mode without MBC_ALLOW_LIVE_RESET (UX-SPEC: no raw 403). */}
         <button ref={resetBtn} className="btn-secondary" aria-disabled={!canReset} aria-describedby={canReset ? undefined : 'reset-off'}
-          title={canReset ? undefined : t('reset.disabled_live')} onClick={() => { if (canReset) dlg.current?.showModal(); }}>{t('reset.button')}</button>
+          title={canReset ? undefined : t('reset.disabled_live')} onClick={() => { if (canReset) dlg.current?.showModal(); }}><Icon name="reset" />{t('reset.button')}</button>
         {!canReset && <span id="reset-off" className="sr-only">{t('reset.disabled_live')}</span>}
         <dialog ref={dlg} aria-labelledby="reset-t" onClose={() => resetBtn.current?.focus()}>
           <h2 id="reset-t">{t('reset.title')}</h2>
@@ -220,7 +227,7 @@ function CrewBoard({ state, names, startCall, focusItem }: { state: ConsoleState
   return (
     <>
       {notCalled.length > 0 && <div className={`banner${urgent ? ' urgent' : ''}`}>
-        <p><span aria-hidden="true">⚠ </span>{urgent ? urgentText(names.get(urgent.key)?.name ?? '', urgent.etaMin) : t('alert.unbriefed', { n: notCalled.length, names: notCalled.join(', ') })}</p>
+        <p><Icon name="alert" />{urgent ? urgentText(names.get(urgent.key)?.name ?? '', urgent.etaMin) : t('alert.unbriefed', { n: notCalled.length, names: notCalled.join(', ') })}</p>
         <button className="btn-call" onClick={() => startCall(r.notBriefed[0], 'briefing')} aria-label={`${t('alert.call_next')}: ${notCalled[0]}`}>{t('alert.call_next')}</button>
       </div>}
       {groups.map(([cs, ac]) => (
@@ -266,7 +273,7 @@ function CrewCard({ c, state, startCall, focusItem }: { c: CrewState; state: Con
         <h4 className={`grow${replaced ? ' strike' : ''}`}>{m.name}</h4>
         <span className={`pill ${view.cls}${view.tint ? ' tint' : ''}`}>{view.icon}{view.label}</span>
         <button className={cmd ? 'btn-secondary' : 'btn-call'} onClick={onCall} disabled={opening} aria-busy={opening} aria-label={`${t('crew.call')} עם ${m.name}`}>
-          {opening ? <><span className="spin" aria-hidden="true" />{t('crew.call.opening')}</> : <><span aria-hidden="true">📞</span>{t('crew.call')}</>}
+          {opening ? <><span className="spin" aria-hidden="true" />{t('crew.call.opening')}</> : <><Icon name="phone" />{t('crew.call')}</>}
         </button>
       </div>
       <div className="card-row sub">
@@ -334,7 +341,7 @@ const pendingCta: { id: string | null } = { id: null };
 export function CallCta({ i, sb, startCall, now = Date.now() }: { i: InboxItem; sb: StandbyState; startCall: (k: string, m: 'briefing' | 'callup') => boolean; now?: number }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (pendingCta.id === i.id) { pendingCta.id = null; requestAnimationFrame(() => ref.current?.focus()); } }, [i.id]);
-  return <button ref={ref} className="btn-secondary" onClick={() => startCall(sb.member.key, 'callup')}><span aria-hidden="true">📞</span>{t(callAgain(i.callup, sb, now) ? 'inbox.call_again' : 'inbox.call_replacement', { name: sb.member.name })}</button>;
+  return <button ref={ref} className="btn-secondary" onClick={() => startCall(sb.member.key, 'callup')}><Icon name="phone" />{t(callAgain(i.callup, sb, now) ? 'inbox.call_again' : 'inbox.call_replacement', { name: sb.member.name })}</button>;
 }
 export function InProgress({ items, names, state, startCall, now = Date.now() }: { items: InboxItem[]; names: Names; state: ConsoleState; startCall: (k: string, m: 'briefing' | 'callup') => boolean; now?: number }) {
   return <>
@@ -344,9 +351,9 @@ export function InProgress({ items, names, state, startCall, now = Date.now() }:
       return <li key={i.id} id={`item-${i.id}`} data-req={i.id} tabIndex={-1} className="item st-in_progress muted" aria-labelledby={`item-${i.id}-h`}>
         <div className="card-row"><h4 id={`item-${i.id}-h`} className="grow">{sb} <span className="sr-only">· בקשה של {who}</span></h4>
           {c.phase === 'late' && c.eta
-            ? <span className="pill c-warn"><span aria-hidden="true">⌛⚠ </span>{t('inbox.callup_late', { eta: c.eta, target: c.target })}</span>
-            : <span className="pill c-warn"><span aria-hidden="true">⌛ </span>{t('inbox.callup_pending')} <bdi className="mono">{c.target}</bdi></span>}
-          {noAnswer(c, now) && <span className="pill c-warn"><span aria-hidden="true">⌛⚠ </span>{t('inbox.no_answer')}</span>}
+            ? <span className="pill c-warn"><Icon name="clock" size={14} /> <Icon name="alert" size={14} /> {t('inbox.callup_late', { eta: c.eta, target: c.target })}</span>
+            : <span className="pill c-warn"><Icon name="clock" size={14} /> {t('inbox.callup_pending')} <bdi className="mono">{c.target}</bdi></span>}
+          {noAnswer(c, now) && <span className="pill c-warn"><Icon name="clock" size={14} /> <Icon name="alert" size={14} /> {t('inbox.no_answer')}</span>}
         </div>
         <div className="sub">{t('inbox.from', { name: who, callsign: names.get(i.crewKey)?.callsign ?? '' })}</div>
         {(() => { const s = state.standby.find(x => x.member.key === c.standbyKey); return s && s.status !== 'in_callup' ? <CallCta i={i} sb={s} startCall={startCall} now={now} /> : null; })()}
@@ -432,7 +439,7 @@ export function InboxCard({ i, seq, names, state, now, offline, startCall, onFoc
     <li id={`item-${i.id}`} data-req={i.id} title={i.id} tabIndex={-1} className={`item kind-${i.kind} st-${i.status}`} onFocus={onFocusIn} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onFocusOut(); }}
       aria-labelledby={`item-${i.id}-h`}>
       <div className="card-row">
-        <h3 id={`item-${i.id}-h`} className="grow"><span aria-hidden="true">{i.kind === 'request' ? '📋 ' : '❓ '}</span>
+        <h3 id={`item-${i.id}-h`} className="grow"><Icon name={i.kind === 'request' ? 'clipboard' : 'help'} />
           <bdi>{t(i.kind === 'request' ? 'inbox.seq_request' : 'inbox.seq_question', { n: seq })}</bdi>{i.type && ` · ${i.type}`} <span className="sr-only">מ{whoName}</span></h3>
         {/גבוה/.test(i.urgency) && <span className="pill c-danger">{ICON.triangle}{t('inbox.urgent')}</span>}
         <time dateTime={i.at} title={hhmmss(i.at)} className="sub">{ago(i.at, now)}</time>
@@ -442,22 +449,22 @@ export function InboxCard({ i, seq, names, state, now, offline, startCall, onFoc
         : <div className="repl c-warn">{t('inbox.no_standby')}</div>)}
       <div className="sub">{t('inbox.from', { name: whoName, callsign: who?.callsign ?? '' })}</div>
       <blockquote>״{i.text}״</blockquote>
-      {decided && <p className={i.status === 'rejected' || i.status === 'misrouted' ? 'c-danger' : 'c-ok'} style={{ margin: 0 }}>{decided}{i.decision?.note && i.status !== 'forwarded' && ` · ${i.decision.note}`}{i.delivered && <> · <span className="pill c-ok">✓ {t('inbox.delivered')}</span></>}</p>}
+      {decided && <p className={i.status === 'rejected' || i.status === 'misrouted' ? 'c-danger' : 'c-ok'} style={{ margin: 0 }}>{decided}{i.decision?.note && i.status !== 'forwarded' && ` · ${i.decision.note}`}{i.delivered && <> · <span className="pill c-ok"><Icon name="check" size={14} /> {t('inbox.delivered')}</span></>}</p>}
       {i.status === 'approved' && repl && repl.status !== 'called' &&
-        <button ref={ctaRef} className="btn-call" onClick={() => startCall(repl.member.key, 'callup')}><span aria-hidden="true">📞</span>{t('inbox.call_replacement', { name: repl.member.name })}</button>}
-      {i.declinedBy.length > 0 && i.status === 'pending' && <span className="pill c-danger"><span aria-hidden="true">✕ </span>{t('inbox.declined')}</span>}
-      {i.callup?.phase === 'callup_confirmed' && <span className="pill c-ok"><span aria-hidden="true">✓ </span>{names.get(i.callup.standbyKey)?.name} {(() => { const n = names.get(i.callup.standbyKey)?.name ?? ''; return t(gw(n, 'inbox.callup_confirmed_f', 'inbox.callup_confirmed_m', 'inbox.callup_confirmed_n') as Key, { eta: i.callup.eta ?? '' }); })()}</span>}
+        <button ref={ctaRef} className="btn-call" onClick={() => startCall(repl.member.key, 'callup')}><Icon name="phone" />{t('inbox.call_replacement', { name: repl.member.name })}</button>}
+      {i.declinedBy.length > 0 && i.status === 'pending' && <span className="pill c-danger"><Icon name="x" size={14} /> {t('inbox.declined')}</span>}
+      {i.callup?.phase === 'callup_confirmed' && <span className="pill c-ok"><Icon name="check" size={14} /> {names.get(i.callup.standbyKey)?.name} {(() => { const n = names.get(i.callup.standbyKey)?.name ?? ''; return t(gw(n, 'inbox.callup_confirmed_f', 'inbox.callup_confirmed_m', 'inbox.callup_confirmed_n') as Key, { eta: i.callup.eta ?? '' }); })()}</span>}
       {i.etaFor && i.status === 'pending' && <div className="actions">
-        {i.lateEta ? <button className="btn-approve" disabled={disabled} aria-busy={sending === 'accept_eta'} onClick={acceptEta}>{busy('accept_eta', `✓ ${t('inbox.accept_eta', { eta: i.lateEta.eta })}`)}</button>
+        {i.lateEta ? <button className="btn-approve" disabled={disabled} aria-busy={sending === 'accept_eta'} onClick={acceptEta}>{busy('accept_eta', t('inbox.accept_eta', { eta: i.lateEta.eta }))}</button>
           : <p className="muted" style={{ margin: 0 }}>{t('inbox.no_eta')}</p>}
       </div>}
       {i.status === 'pending' && !i.etaFor && <>
         {mode === null && <div className="actions">
           {i.kind === 'request' ? <>
-            <button className="btn-approve" aria-disabled={disabled} aria-busy={sending === 'approve'} onClick={() => send('approve')} aria-label={`${t('inbox.approve')} בקשה של ${whoName}`} title={offline ? t('inbox.offline') : undefined}>{busy('approve', `✓ ${t('inbox.approve')}`)}</button>
-            <button className="btn-outline-danger" aria-disabled={disabled} onClick={() => { if (!disabled) { setMode('reject'); setText(''); } }} aria-label={`${t('inbox.reject')} בקשה של ${whoName}`}>✕ {t('inbox.reject')}</button>
+            <button className="btn-approve" aria-disabled={disabled} aria-busy={sending === 'approve'} onClick={() => send('approve')} aria-label={`${t('inbox.approve')} בקשה של ${whoName}`} title={offline ? t('inbox.offline') : undefined}>{busy('approve', t('inbox.approve'))}</button>
+            <button className="btn-outline-danger" aria-disabled={disabled} onClick={() => { if (!disabled) { setMode('reject'); setText(''); } }} aria-label={`${t('inbox.reject')} בקשה של ${whoName}`}><Icon name="x" size={14} /> {t('inbox.reject')}</button>
           </> : <button className="btn-primary" aria-disabled={disabled} onClick={() => { if (!disabled) { setMode('reply'); setText(''); } }} aria-label={`${t('inbox.reply')} לשאלה של ${whoName}`}>{t('inbox.reply')}</button>}
-          <button aria-disabled={disabled} onClick={() => { if (!disabled) setMode('forward'); }} aria-label={`${t('inbox.forward')} ${i.kind === 'request' ? 'בקשה' : 'שאלה'} של ${whoName}`}><span aria-hidden="true" style={{ display: 'inline-block', transform: 'scaleX(-1)' }}>↗</span>{t('inbox.forward')}</button>
+          <button aria-disabled={disabled} onClick={() => { if (!disabled) setMode('forward'); }} aria-label={`${t('inbox.forward')} ${i.kind === 'request' ? 'בקשה' : 'שאלה'} של ${whoName}`}><Icon name="forward" />{t('inbox.forward')}</button>
         </div>}
         {(mode === 'reject' || mode === 'reply') && <form className="actions" onSubmit={e => { e.preventDefault(); send(mode === 'reject' ? 'reject' : 'answer', { note: text.trim() || undefined }); }}
           onKeyDown={e => { if (e.key === 'Escape') setMode(null); }}>
@@ -484,7 +491,7 @@ function StandbyPanel({ standby, names, startCall }: { standby: StandbyState[]; 
     const m = s.member; const replaces = s.replacesKey ? names.get(s.replacesKey) : undefined;
     const assigned = { cls: 'c-warn', icon: ICON.swap, label: t('standby.assigned', { name: replaces ? `${replaces.name} · ${replaces.callsign ?? ''}` : '' }) };
     const st = s.status !== 'in_callup' && s.awaitingId && !s.callup ? { cls: 'c-warn', icon: ICON.hourglass, label: t('crew.awaiting_id') }
-      : s.callup ? { cls: 'c-accent', icon: ICON.bolt, label: `${t('standby.called')} ✓` } // only from the channel's "הקפצה מכוננות" record
+      : s.callup ? { cls: 'c-accent', icon: ICON.bolt, label: t('standby.called') } // only from the channel's "הקפצה מכוננות" record
         : {
           available: { cls: 'c-ok', icon: ICON.dot, label: gw(m.name, 'זמינה', 'זמין', t('standby.available')) },
           assigned,
@@ -496,7 +503,7 @@ function StandbyPanel({ standby, names, startCall }: { standby: StandbyState[]; 
       <div className="card-row"><h3 className="grow">{m.name}</h3><span className={`pill ${st.cls}${(st as any).tint ? ' tint' : ''}`}>{st.icon}{st.label}</span></div>
       <div className="sub">{roleOf(m)}{m.qualifications?.length ? ` · ${m.qualifications.join(', ')}` : ''}</div>
       {m.availableAt && <div className="sub">{t('standby.report', { time: '' })}<time>{m.availableAt}</time></div>}
-      <div><button className={primary ? 'btn-call' : ''} onClick={() => startCall(m.key, 'callup')} aria-label={`${t('standby.call')} ל${m.name}`}><span aria-hidden="true">📞</span>{t('standby.call')}</button></div>
+      <div><button className={primary ? 'btn-call' : ''} onClick={() => startCall(m.key, 'callup')} aria-label={`${t('standby.call')} ל${m.name}`}><Icon name="phone" />{t('standby.call')}</button></div>
     </li>;
   })}</ul>;
 }

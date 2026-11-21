@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 describe('Branding + reduced motion', () => {
-  it('TopBar renders local logos with alt text (not focusable)', () => {
+  it('TopBar renders local logos / brand mark accessibly (not focusable)', () => {
     const src = readFileSync(new URL('../web/src/App.tsx', import.meta.url), 'utf8');
     expect(src).toMatch(/src="\/brand\/idf-placeholder\.svg" alt="צה״ל"/);
-    expect(src).toMatch(/src="\/brand\/jeen-on-dark\.svg" alt="Jeen"/);
+    expect(src).toMatch(/<JeenLogo\b/);
     expect(src).not.toMatch(/tabIndex=\{0\}[^}]*brand/);
   });
   it('Jeen logo assets are local SVGs in the brand palette (light + on-dark + mark)', () => {

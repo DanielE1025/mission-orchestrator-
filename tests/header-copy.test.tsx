@@ -14,14 +14,14 @@ describe('header copy (Daniel): "לוח בקרה", no MBC / מסוף פיקוד 
   });
   it('single H1 ("לוח בקרה") and a main landmark with a skip-link target', () => {
     expect((src.match(/<h1\b/g) ?? []).length).toBe(1);
-    expect(src).toMatch(/<h1>\{t\('app\.title'\)\}<\/h1>/);
+    expect(src).toMatch(/<h1>[\s\S]*\{t\('app\.title'\)\}[\s\S]*<\/h1>/);
     expect(src).toMatch(/<main id="main" className="grid" tabIndex=\{-1\}>/);
-    expect(src).toMatch(/href="#main"/);
+    expect(src).toMatch(/href="#crew-h"/);
     expect(src).not.toMatch(/main-cols/);
   });
   it('demo mode: a separate plain-Hebrew status bar, rendered only in mock mode', () => {
     expect(src).toMatch(/state\?\.meta\.mode === 'mock' && <DemoBar \/>/);
     const h = renderToStaticMarkup(<DemoBar />);
-    expect(h).toContain('מצב הדגמה'); expect(h).toMatch(/^<footer class="demo-bar"/); expect(h).not.toContain('SIM');
+    expect(h).toContain('מצב הדגמה'); expect(h).toMatch(/^<div class="demo-bar"/); expect(h).not.toContain('SIM');
   });
 });
