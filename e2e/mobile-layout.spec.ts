@@ -46,6 +46,36 @@ test('mobile 390×844: grid stacks panels full-width with no overlap and no hori
   }
 });
 
+test('layout 761–799px: grid stacks panels in DOM order with no overlap and no horizontal scroll', async ({ page, request }) => {
+  const assertStacked = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await bootMock({ page, request });
+
+    const info = await page.evaluate(() => {
+      const de = document.documentElement;
+      const clientWidth = de.clientWidth;
+      const scrollWidth = de.scrollWidth;
+      const panels = Array.from(document.querySelectorAll('main#main.grid > .panel')) as HTMLElement[];
+      const rects = panels.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
+      });
+      return { clientWidth, scrollWidth, rects };
+    });
+
+    expect(info.rects.length).toBe(4);
+    expect(info.scrollWidth).toBeLessThanOrEqual(info.clientWidth + 1);
+
+    const eps = 1; // tolerate subpixel rounding
+    for (let i = 1; i < info.rects.length; i++) {
+      expect(info.rects[i].top).toBeGreaterThanOrEqual(info.rects[i - 1].bottom - eps);
+    }
+  };
+
+  await assertStacked(780);
+  await assertStacked(761);
+});
+
 test('mobile 320×800: no horizontal scroll; panels keep DOM order; >=24×24 targets; skip link focuses #crew-h', async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   const panels = await bootMock({ page, request });

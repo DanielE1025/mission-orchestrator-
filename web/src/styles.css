@@ -254,7 +254,7 @@ input.chk24 { inline-size: 24px; block-size: 24px; margin: 0; }
 .count bdi { font-family: var(--font); }
 
 /* Mobile: stack all four panels in one column in DOM/reading order (crew → inbox → standby → log). */
-@media (max-width: 760px) {
+@media (max-width: 799px) {
   #root { block-size: auto; min-block-size: 100vh; overflow: visible; }
   .top { padding-inline: var(--s3); }
   .top-title { flex-wrap: wrap; gap: var(--s3); }
