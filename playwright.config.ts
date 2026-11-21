@@ -15,9 +15,9 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
   ],
   webServer: {
-    command: 'npm run start:mock',
+    command: 'MBC_E2E_FIXTURE=1 npm run start:mock',
     url: 'http://127.0.0.1:4310',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     stdout: 'pipe',
     stderr: 'pipe',
     timeout: 30_000,

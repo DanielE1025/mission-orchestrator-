@@ -12,6 +12,12 @@ describe('header copy (Daniel): "לוח בקרה", no MBC / מסוף פיקוד 
     for (const s of [t('app.title'), t('app.subtitle'), html.match(/<title>(.*?)<\/title>/)![1]]) expect(s).not.toMatch(/MBC|מסוף פיקוד|SIM/);
     expect(src).not.toMatch(/>SIM</);
   });
+  it('single H1 ("לוח בקרה") and a main landmark with a skip-link target', () => {
+    expect((src.match(/<h1\b/g) ?? []).length).toBe(1);
+    expect(src).toMatch(/<h1>\{t\('app\.title'\)\}<\/h1>/);
+    expect(src).toMatch(/<main id="main"/);
+    expect(src).toMatch(/href="#main"/);
+  });
   it('demo mode: a separate plain-Hebrew status bar, rendered only in mock mode', () => {
     expect(src).toMatch(/state\?\.meta\.mode === 'mock' && <DemoBar \/>/);
     const h = renderToStaticMarkup(<DemoBar />);

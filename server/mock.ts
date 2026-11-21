@@ -26,5 +26,9 @@ export class MockBus {
   callup(standbyKey: string, reqId: string, replaces: string, aircraft: string, callsign: string, partner: string, reportAt: string, note = 'SIM') {
     this.push({ sender_name: standbyKey, text: `סוג: הקפצה מכוננות\nזמן: SIM\nהקפצת כונן: ⟦${standbyKey}⟧ ⟪${reqId}⟫ | מחליף את: ${replaces} | מטוס: ${aircraft} | אות קריאה: ${callsign} | שותף לצוות: ${partner} | שעת התייצבות: ${reportAt} | הערה: ${note}` });
   }
-  reset() { this.msgs = []; }
+  reset() {
+    this.msgs = [];
+    // E2E needs deterministic fixtures so a pending replacement request always exists.
+    if (process.env.MBC_E2E_FIXTURE === '1') for (const m of SCRIPT) this.push(m);
+  }
 }
