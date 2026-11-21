@@ -15,8 +15,9 @@ describe('header copy (Daniel): "לוח בקרה", no MBC / מסוף פיקוד 
   it('single H1 ("לוח בקרה") and a main landmark with a skip-link target', () => {
     expect((src.match(/<h1\b/g) ?? []).length).toBe(1);
     expect(src).toMatch(/<h1>\{t\('app\.title'\)\}<\/h1>/);
-    expect(src).toMatch(/<main id="main"/);
+    expect(src).toMatch(/<main id="main" className="grid" tabIndex=\{-1\}>/);
     expect(src).toMatch(/href="#main"/);
+    expect(src).not.toMatch(/main-cols/);
   });
   it('demo mode: a separate plain-Hebrew status bar, rendered only in mock mode', () => {
     expect(src).toMatch(/state\?\.meta\.mode === 'mock' && <DemoBar \/>/);

@@ -63,7 +63,6 @@ button:hover:not(:disabled) { filter: brightness(1.06); }
 .demo-bar { display: flex; align-items: center; gap: var(--s2); block-size: var(--foot-h); padding: 0 var(--s5); font-size: var(--fs-xs); color: var(--muted); background: var(--surface); border-block-start: 1px solid var(--divider); }
 .demo-bar .dot { inline-size: 8px; block-size: 8px; color: var(--jeen-lilac); }
 body:has(.demo-bar) .grid { block-size: calc(100vh - var(--top-h) - var(--hero-h) - var(--foot-h)); }
-.main-cols { display: contents; }
 .top .spacer { flex: 1; }
 .top-grad { block-size: 3px; background: linear-gradient(90deg, var(--jeen-lilac) 0 33%, var(--jeen-coral) 33% 67%, var(--jeen-amber) 67% 100%); }
 .hero { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s5); background: var(--hero); border-block-end: 1px solid var(--divider); block-size: var(--hero-h); }
@@ -95,7 +94,7 @@ body:has(.demo-bar) .grid { block-size: calc(100vh - var(--top-h) - var(--hero-h
 }
 .panel { background: var(--surface); border: 1px solid var(--divider); border-radius: var(--radius-lg); padding: var(--s4) var(--s4) var(--s5); min-inline-size: 0; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; }
 .panel > h2 { margin-block-end: var(--s3); display: flex; gap: var(--s2); align-items: baseline; padding-block-end: var(--s2); border-block-end: 1px solid var(--divider); }
-@media (max-width: 1199px) { .grid { grid-template-columns: 1fr 1fr; } .standby { grid-column: 2; } .grid > .log { grid-column: 1 / -1; } .grid > main > .panel:first-child { grid-row: auto; } }
+@media (max-width: 1199px) { .grid { grid-template-columns: 1fr 1fr; } .standby { grid-column: 2; } .grid > .log { grid-column: 1 / -1; } .grid > .panel:first-child { grid-row: auto; } }
 @media (max-width: 799px) {
   .top { flex-wrap: wrap; block-size: auto; padding-block: var(--s2); }
   .hero { block-size: auto; padding-block: var(--s3); }
@@ -167,7 +166,7 @@ textarea, select, input { font: inherit; color: var(--text); background: var(--r
 
 /* log */
 .log { margin: 0; }
-.grid > main > .panel:first-child { grid-row: span 2; }
+.grid > .panel:first-child { grid-row: span 2; }
 .grid > .log { grid-column: 2; align-self: stretch; display: flex; flex-direction: column; }
 .grid > .log .log-body { flex: 1; min-block-size: 200px; }
 .grid { grid-template-rows: auto 1fr; }

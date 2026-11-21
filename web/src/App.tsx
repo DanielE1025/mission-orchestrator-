@@ -55,33 +55,29 @@ function Console() {
         className="skip"
         onClick={e => {
           e.preventDefault();
-          const m = document.getElementById('main') as HTMLElement | null;
-          if (m) m.focus();
-          else document.getElementById('crew-h')?.focus();
+          document.getElementById('crew-h')?.focus();
         }}
       >
         {t('app.skip')}
       </a>
       <TopBar state={state} conn={conn} reconnect={reconnect} names={names} onReset={() => setToast({ text: t('reset.done') })} onResetFail={() => setToast({ text: t('reset.failed') })} />
       <HeroStrip state={state} />
-      <div className="grid">
-        <main id="main" className="main-cols" tabIndex={-1}>
-          <section className="panel" aria-labelledby="crew-h">
-            <h2 id="crew-h" tabIndex={-1}>{t('crew.heading')}</h2>
-            {state ? <CrewBoard state={state} names={names} startCall={startCall} focusItem={id => inboxRef.current?.focusItem(id)} /> : <Skeleton n={5} />}
-          </section>
-          <section className="panel" aria-labelledby="inbox-h">
-            {state ? <CommandInbox ref={inboxRef} state={state} names={names} conn={conn} updatedAt={updatedAt} startCall={startCall} />
-              : <><h2 id="inbox-h" tabIndex={-1}>{t('inbox.heading')}</h2><Skeleton n={2} /></>}
-          </section>
-          <aside className="panel standby" aria-labelledby="standby-h">
-            <h2 id="standby-h">{t('standby.heading')}</h2>
-            {state ? <StandbyPanel standby={state.standby} names={names} startCall={startCall} /> : <Skeleton n={2} />}
-          </aside>
-        </main>
+      <main id="main" className="grid" tabIndex={-1}>
+        <section className="panel" aria-labelledby="crew-h">
+          <h2 id="crew-h" tabIndex={-1}>{t('crew.heading')}</h2>
+          {state ? <CrewBoard state={state} names={names} startCall={startCall} focusItem={id => inboxRef.current?.focusItem(id)} /> : <Skeleton n={5} />}
+        </section>
+        <section className="panel" aria-labelledby="inbox-h">
+          {state ? <CommandInbox ref={inboxRef} state={state} names={names} conn={conn} updatedAt={updatedAt} startCall={startCall} />
+            : <><h2 id="inbox-h" tabIndex={-1}>{t('inbox.heading')}</h2><Skeleton n={2} /></>}
+        </section>
+        <aside className="panel standby" aria-labelledby="standby-h">
+          <h2 id="standby-h">{t('standby.heading')}</h2>
+          {state ? <StandbyPanel standby={state.standby} names={names} startCall={startCall} /> : <Skeleton n={2} />}
+        </aside>
         {/* DOM order stays crew → inbox → standby → log (tab order §5.3); CSS places the log under the inbox. */}
         <LiveLog log={state?.log ?? null} history={state?.orphanDecisions ?? []} names={names} />
-      </div>
+      </main>
       {state?.meta.mode === 'mock' && <DemoBar />}
       {toast && <div className="toast" role="status"><span>{toast.text}</span>
         {toast.retry && <button className="sm btn-primary" onClick={toast.retry}>{t('inbox.retry')}</button>}
