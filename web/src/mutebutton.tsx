@@ -1,4 +1,4 @@
-import { t } from './he';
+import { t } from './en';
 
 /** §8: while the gate is closed the button stays focusable but aria-disabled, and says the mic opens shortly. */
 export function MuteButton({ gated, muted, onToggle }: { gated: boolean; muted: boolean; onToggle: () => void }) {
