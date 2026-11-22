@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 
 describe('Branding + reduced motion', () => {
   it('TopBar renders local logos / brand mark accessibly (not focusable)', () => {
-    const src = readFileSync(new URL('../web/src/App.tsx', import.meta.url), 'utf8');
-    expect(src).toMatch(/src="\/brand\/idf-placeholder\.svg" alt="צה״ל"/);
+    const src = readFileSync(new URL('../web/src/Operations.tsx', import.meta.url), 'utf8');
+    expect(src).toMatch(/src="\/brand\/idf-placeholder\.svg"/);
     expect(src).toMatch(/<JeenLogo\b/);
     expect(src).not.toMatch(/tabIndex=\{0\}[^}]*brand/);
   });

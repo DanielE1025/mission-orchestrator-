@@ -5,7 +5,7 @@ async function bootMock({ page, request }: { page: any; request: any }) {
   await request.post('/api/reset', { headers: h, data: {} });
   for (let i = 0; i < 6; i++) await request.post('/api/mock/advance', { headers: h, data: {} });
 
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/#/ops', { waitUntil: 'domcontentloaded' });
   const panels = page.locator('main#main.grid > .panel');
   await expect(panels).toHaveCount(4);
   await expect(panels.first()).toBeVisible();
