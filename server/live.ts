@@ -29,8 +29,9 @@ export class LiveBus {
 
   start(ms = 2000) { void this.refresh(); return setInterval(() => void this.refresh(), ms); }
 
-  /** Fresh commander session per server start: v5.1 locks identity per session and lock sessions are never deleted. */
-  readonly cmdSession = `console-cmd-desk-${Date.now()}`;
+  /** Fresh commander session per server start AND per reset: the flow's agent keeps chat memory per session, so a
+   *  reused session made the commander "remember" decisions from before the reset (e.g. "this is a duplicate"). */
+  cmdSession = `console-cmd-desk-${Date.now()}`;
 
   /** One commander turn on the copy flow. The commander id comes from env and never leaves the server. */
   async commanderSays(text: string): Promise<void> {
@@ -45,6 +46,7 @@ export class LiveBus {
   async reset() {
     const r = await guardedFetch(`${API}/monitor/messages/session/${COPIES.busSession}`, { method: 'DELETE', headers: { 'x-api-key': secret('JEEN_API_KEY') } });
     if (!r.ok && r.status !== 404) throw new Error(`reset ${r.status}`);
+    this.cmdSession = `console-cmd-desk-${Date.now()}`;
     await this.refresh();
   }
 }
@@ -74,6 +76,31 @@ export function arrivalSentence(reqId: string, kind: 'arrival_confirmed' | 'acce
 export { sleep };
 
 const TEST_ORG = '49e62455-65ad-442f-9a39-7cbf737d7b26';
+export type GreetingKind = 'first' | 'update' | 'callup' | 'return';
+/** Fixed opening lines (no LLM, nothing about the content before the code is verified). */
+export function greetingText(firstName: string, kind: GreetingKind): string {
+  if (!/^[\u0590-\u05FF]{2,12}$/.test(firstName)) throw new Error('bad name');
+  const mid = { first: 'זה דחוף. ', callup: 'זו הקפצה דחופה. ', update: 'יש עדכון עבורך. ', return: '' }[kind];
+  return `היי ${firstName}, כאן עמדת הפיקוד. ${mid}נא לומר את הקוד האישי שלך.`;
+}
+
+/** Sets the copy agent's EXACT greeting for this call (deterministic TTS, no LLM). Skipped when unchanged.
+ *  Calls are one at a time in the demo; two parallel calls would share the last greeting. */
+let lastGreeting = '';
+export async function setGreeting(text: string): Promise<void> {
+  if (!COPIES.agentId || COPIES.agentId === ORIGINALS.agentId) throw new Error('copy agent not configured');
+  if (text === lastGreeting) return;
+  const url = `${JEEN_TALK_BASE}/agents/${COPIES.agentId}`;
+  const headers = { Authorization: `Bearer ${secret('JEEN_TALK_USER_TOKEN')}`, 'X-Organization-Id': TEST_ORG, 'Content-Type': 'application/json' };
+  const g = await guardedFetch(url, { headers });
+  if (!g.ok) throw new Error(`agent read ${g.status}`);
+  const a = await g.json();
+  const agent_metadata = { ...a.agent_metadata, greeting_enabled: true, greeting_type: 'exact', greeting_message: text };
+  const r = await guardedFetch(url, { method: 'PUT', headers, body: JSON.stringify({ name: a.name, instructions: a.instructions, agent_metadata }) });
+  if (!r.ok) throw new Error(`greeting ${r.status}`);
+  lastGreeting = text;
+}
+
 /** POST /livekit/token on the COPY agent only (the guard enforces agent_id). */
 export async function mintVoiceToken(): Promise<{ token: string; ws_url: string; room_name: string }> {
   if (!COPIES.agentId || COPIES.agentId === ORIGINALS.agentId) throw new Error('copy agent not configured');

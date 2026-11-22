@@ -90,37 +90,39 @@ function Call() {
     // Agent turns only. Each stream is one segment; update it as chunks arrive.
     rm.registerTextStreamHandler('lk.transcription', async (reader, who) => {
       if (who.identity === rm.localParticipant.identity) { for await (const _ of reader) { /* drop user speech */ } return; }
-      gate.current?.response(); // agent text arrived (counts only after the early identification was sent)
       const id = reader.info.attributes?.['lk.segment_id'] ?? reader.info.id; let acc = '';
       for await (const chunk of reader) {
         acc += chunk; const text = redactCodes(acc);
+        if (/^[\s.…]*$/.test(text)) continue; // the agent's silent ack of the early identification
+        gate.current?.response(); // real agent text (counts only after the early identification was sent)
         setLines(ls => { const k = ls.findIndex(l => l.id === id); if (k < 0) return [...ls, { id, text }].slice(-40); const c = ls.slice(); c[k] = { id, text }; return c; });
       }
     });
     rm.registerTextStreamHandler('tool_calls', async reader => { for await (const _ of reader) { /* never stored, logged or shown */ } });
 
-    // Agent state drives the indicator; the greeting ending (speaking → listening) triggers prebinding.
-    let sawSpeaking = false; let retry: ReturnType<typeof setTimeout> | undefined;
+    // The name is spoken by an EXACT greeting that the server sets on the copy agent before minting the token
+    // ("היי נועה, כאן עמדת הפיקוד..."), so no LLM writes the opening and nothing is sent over chat (the old
+    // "זיהוי מראש" message raced the greeting: doubled or silent openings). The agent takes the name from its greeting.
+    let sawSpeaking = false;
     const prebind = async () => {
       if (prebound.current) return; prebound.current = true; setPhase('prebinding');
-      const send = () => rm.localParticipant.sendText(`זיהוי מראש: ${spokenName(i.member.name)}`, { topic: 'lk.chat' });
-      await send(); g.identSent();
-      retry = setTimeout(() => void send(), 3000); // once, if the agent shows no reaction
+      g.identSent();
       // Show the permission hint only if the browser will actually prompt.
       const perm = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).then(p => p.state).catch(() => 'prompt');
-      if (perm !== 'granted') setPhase('mic_permission');
+      if (perm !== 'granted') setPhase(p => (p === 'prebinding' ? 'mic_permission' : p));
       // the mic itself is opened by the gate (a response after the early-ident, or 5 s)
     };
     const onAgentState = (p: RemoteParticipant) => {
       const s = p.attributes['lk.agent.state'];
-      if (s === 'speaking' || s === 'thinking') clearTimeout(retry);
       if (s === 'speaking') { sawSpeaking = true; setPhase('agent_speaking'); }
       else if (s === 'thinking') setPhase('thinking');
-      else if (s === 'listening') { if (sawSpeaking && !prebound.current) void prebind(); else if (prebound.current) setPhase('listening'); }
+      else if (s === 'listening' && (sawSpeaking || prebound.current)) setPhase('listening');
     };
     rm.on(RoomEvent.ParticipantAttributesChanged, (_c, p) => { if (p !== rm.localParticipant) onAgentState(p as RemoteParticipant); });
+    rm.on(RoomEvent.ParticipantConnected, p => { if (p.isAgent || /agent/i.test(p.identity)) void prebind(); }); // the agent joined after us
     try { await rm.connect(ws_url, token); } catch { setErr(t('call.error')); setPhase('error'); return; }
     g.start(); // at most 5 s from here, even if the early identification is never sent
+    if (rm.remoteParticipants.size > 0) void prebind(); // the agent was already in the room
     rm.remoteParticipants.forEach(onAgentState);
   }, []);
   const onHoldRef = useRef(onHold); onHoldRef.current = onHold;

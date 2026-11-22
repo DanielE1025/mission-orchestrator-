@@ -16,6 +16,8 @@ export function rules(c = COPIES): Rule[] {
     { method: 'DELETE', test: u => lf(u) && process.env.MBC_ALLOW_LIVE_RESET === '1' && u.pathname === `/api/v1/monitor/messages/session/${c.busSession}` },
     { method: 'POST', test: u => jt(u) && u.pathname.endsWith('/chat/new') },
     { method: 'POST', test: u => jt(u) && u.pathname.endsWith('/livekit/token') },
+    // Per-call exact greeting (first name) on the copy agent only.
+    { method: 'PUT', test: u => jt(u) && nonEmpty(c.agentId) && u.pathname.endsWith(`/agents/${c.agentId}`) },
   ];
 }
 

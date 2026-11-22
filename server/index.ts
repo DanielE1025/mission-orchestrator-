@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { HOST, MODE, PORT, ROSTER, assertCopiesSafe } from './config.js';
-import { LiveBus, arrivalSentence, commanderSentence, mintVoiceToken } from './live.js';
+import { LiveBus, arrivalSentence, commanderSentence, mintVoiceToken, setGreeting, greetingText, type GreetingKind } from './live.js';
 import { etaDecision } from './bus/eta.js';
 import { genderOf, gw } from './bus/gender.js';
 import { hasSecret } from './env.js';
@@ -202,12 +202,22 @@ app.get<{ Params: { id: string } }>('/api/calls/:id', async (req, reply) => {
   const c = calls.get(req.params.id); if (!c) return reply.code(404).send({ error: 'no call' });
   return { crewKey: c.crewKey, mode: c.mode, member: ROSTER.find(r => r.key === c.crewKey), voice: state().meta.voice };
 });
+/** Which fixed opening this caller gets, from the channel: a call-up or a decision for them after their last turn
+ *  (not yet heard), else a return call if they already talked, else the first urgent call. */
+export function greetingKind(crewKey: string, mode?: string): GreetingKind {
+  const ev = parseAll(busList());
+  const last = ev.filter(e => e.kind === 'turn' && e.crewKey === crewKey).map(e => e.at).sort().pop() ?? '';
+  const after = (k: string) => ev.some(e => e.kind === k && e.crewKey === crewKey && e.at > last);
+  if (mode === 'callup' || after('callup')) return 'callup';
+  if (last && after('decision')) return 'update';
+  return last ? 'return' : 'first';
+}
 // Mints a LiveKit join token for the copy agent (PHASE1 §4). The user token stays server-side; only the
 // short-lived room JWT (10 min, join-only) goes to the call window, which needs it to join.
 app.post<{ Params: { id: string } }>('/api/calls/:id/token', async (req, reply) => {
   const c = calls.get(req.params.id); if (!c) return reply.code(404).send({ error: 'no call' });
   if (state().meta.voice !== 'livekit') return reply.code(409).send({ error: 'voice not configured' });
-  try { return await mintVoiceToken(); } catch (e) { return reply.code(502).send({ error: (e as Error).message }); }
+  try { const m = ROSTER.find(r => r.key === c.crewKey); if (m) await setGreeting(greetingText(m.name.split(/\s+/)[1] ?? m.name, greetingKind(c.crewKey, c.mode))); return await mintVoiceToken(); } catch (e) { return reply.code(502).send({ error: (e as Error).message }); }
 });
 const CallPatch = z.object({ onHold: z.boolean() });
 app.post<{ Params: { id: string } }>('/api/calls/:id/heartbeat', async (req, reply) => {
