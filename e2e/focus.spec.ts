@@ -55,7 +55,7 @@ test('focus never drops to <body> after inbox decisions (mock)', async ({ page, 
     run: () => Promise<{ expected: 'cta'; currentReqId: string } | { expected: 'normal'; currentReqId: string }>,
   ) => {
     await resetAndAdvance(request);
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/#/ops', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1200);
 
     const plan = await run();

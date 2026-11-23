@@ -25,7 +25,7 @@ describe('A11Y-1 focus after decision', () => {
     focusAfterDecision('B', doc2); expect(h.focus).toHaveBeenCalledOnce();
   });
   it('InboxCard moves focus on every non-CTA decision', () => {
-    const src = readFileSync(new URL('../web/src/App.tsx', import.meta.url), 'utf8');
+    const src = readFileSync(new URL('../web/src/Operations.tsx', import.meta.url), 'utf8');
     expect(src).toContain("setFocusReq('cta')");
     expect(src).toContain("setFocusReq('after')");
   });
@@ -43,14 +43,14 @@ describe('A11Y-2 list semantics', () => {
   });
   it('every li sits directly in a list', () => expect((html.match(/<li/g) ?? []).length).toBeGreaterThan(0));
   it('every styled card list keeps role=list (list-style:none drops it in Safari)', () => {
-    const src = readFileSync(new URL('../web/src/App.tsx', import.meta.url), 'utf8');
+    const src = readFileSync(new URL('../web/src/Operations.tsx', import.meta.url), 'utf8');
     expect(src.match(/<ul className="cards"(?! role="list")/g)).toBeNull();
   });
 });
 
 describe('A11Y-3 pause-scroll checkbox', () => {
   const html = renderToStaticMarkup(<LiveLog log={log} history={[]} names={names} />);
-  it('has an accessible name and the 24px class', () => expect(html).toMatch(/<input type="checkbox" class="chk24" aria-label="עצור גלילה"/));
+  it('has an accessible name and the 24px class', () => expect(html).toMatch(/<input type="checkbox" class="chk24" aria-label="Pause scroll"/));
   it('CSS gives a 24×24 target', () => {
     const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
     expect(css).toMatch(/input\.chk24 \{ inline-size: 24px; block-size: 24px;/);

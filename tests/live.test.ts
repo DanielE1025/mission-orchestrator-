@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { assertAllowed, GuardError } from '../server/guard.js';
 import { COPIES, DO_NOT_USE, LANGFLOW_BASE, JEEN_TALK_BASE } from '../server/config.js';
-import { commanderSentence } from '../server/live.js';
+import { commanderSentence, greetingText } from '../server/live.js';
 import { parseMessage } from '../server/bus/parse.js';
 
 const LF = `${LANGFLOW_BASE}/api/v1`;
@@ -30,16 +30,36 @@ describe('live guard', () => {
 
 describe('commander sentence', () => {
   it('carries the REQ id verbatim and no code', () => {
-    const s = commanderSentence('REQ-121508241', 'approve', '', 'סרן נועה אדלר');
-    expect(s).toContain('⟪REQ-121508241⟫'); expect(s).toContain('מאשר'); expect(s).not.toMatch(/::/);
+    const s = commanderSentence('REQ-121508241', 'approve', '', 'Capt. Nora Adler');
+    expect(s).toContain('⟪REQ-121508241⟫'); expect(s).toContain('approved'); expect(s).not.toMatch(/::/);
   });
 });
 
 describe('lenient request content', () => {
-  it('accepts [דיווח: …] instead of [תוכן: …]', () => {
-    const ev = parseMessage({ id: 'm', timestamp: 't', sender: 'Machine', sender_name: 'P-241', session_id: 'mbc-console-bus',
-      text: 'סוג: יומן תדריך\nשאלה: x\nתשובה: y\nבקשה לאישור: ⟪REQ-1⟫ [סוג: כוח אדם] [דחיפות: גבוהה] [דיווח: מאיה לא מרגישה טוב]' } as never);
-    expect(ev.find(e => e.kind === 'request')).toMatchObject({ id: 'REQ-1', text: 'מאיה לא מרגישה טוב' });
+  it('accepts [Type: …] instead of [Category: …]', () => {
+    const events = parseMessage({ id: 'm', timestamp: 't', sender_name: 'P-241', session_id: 'mbc-console-bus',
+      text: 'Type: Briefing log\nTime: SIM\nCrew: Silver 1 | Capt. Daniel Carter | pilot | operational\nQuestion: Can you tell the commander Maya is unwell?\nAnswer: I have sent the alert.\nREQUEST FOR APPROVAL: ⟪REQ-1⟫ [Type: personnel] [Urgency: high] [Content: Maya is not feeling well]' });
+    expect(events.find(e => e.kind === 'request')).toMatchObject({ id: 'REQ-1', type: 'personnel', urgency: 'high', text: 'Maya is not feeling well' });
+  });
+
+  // The old report alias now falls through to returning the whole machine line.
+  it('accepts [Report: …] instead of [Content: …]', () => {
+    const ev = parseMessage({ id: 'm', timestamp: 't', sender_name: 'P-241', session_id: 'mbc-console-bus',
+      text: 'Type: Briefing log\nTime: SIM\nCrew: Silver 1 | Capt. Daniel Carter | pilot | operational\nQuestion: Can you tell the commander Maya is unwell?\nAnswer: I have sent the alert.\nREQUEST FOR APPROVAL: ⟪REQ-1⟫ [Category: personnel] [Urgency: high] [Report: Maya is not feeling well]' });
+    expect(ev.find(e => e.kind === 'request')).toMatchObject({ id: 'REQ-1', text: 'Maya is not feeling well' });
+  });
+});
+
+describe('pre-verification greeting by caller line', () => {
+  it('identifies the line and asks the caller to confirm it', () => {
+    expect(greetingText('Daniel', 'first')).toBe(
+      "Hi Daniel, this is Mission Command. This is urgent. I see you're calling from your operational phone. Is that correct?");
+    expect(greetingText('Daniel', 'update', 'civilian')).toBe(
+      "Hi Daniel, this is Mission Command. I have an update for you. I see you're calling from your personal phone. Is that correct?");
+  });
+  it('asks who is calling on an unknown line without naming the expected caller', () => {
+    expect(greetingText('Daniel', 'callup', 'unknown')).toBe(
+      "This is Mission Command. I don't recognize this number. Who am I speaking with?");
   });
 });
 
@@ -67,7 +87,7 @@ describe('decision target derived from the REQ owner (REG-01/REG-08)', () => {
     const bus = new _MockBus(); _SCRIPT.slice(0, 3).forEach(() => bus.advance());
     const item = _reduce(_ROSTER, _parseAll(bus.list())).inbox.find(i => i.id === 'REQ-1')!;
     expect(item).toMatchObject({ crewKey: 'P-241', replacesKey: 'N-241' });
-    const s = commanderSentence(item.id, 'approve', '', 'סרן נועה אדלר', item.crewKey);
+    const s = commanderSentence(item.id, 'approve', '', 'Capt. Nora Adler', item.crewKey);
     expect(s).toContain('⟦P-241⟧'); expect(s).not.toContain('⟦N-241⟧'); expect(s).toContain('⟪REQ-1⟫');
   });
   it('rejects a free-text target', () => {

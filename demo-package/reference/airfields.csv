@@ -1,0 +1,6 @@
+id,name,role,lat,lon,runway_heading_deg,elevation_ft,notes
+KES,Kestrel Air Base,home,30.78,34.67,30,1250,Home base. Runway 03/21. EXERCISE // SIM
+STH,South Air Base,alternate,29.95,34.93,180,1480,Designated alternate. Runway 18/36. EXERCISE // SIM
+ALPHA,Alpha photography area,target_area,30.35,35.05,,1900,Open desert exercise area. EXERCISE // SIM
+PINE,Pine crater checkpoint,waypoint,30.60,34.85,,0,Outbound checkpoint 1 over the Ramon crater. EXERCISE // SIM
+CYPRESS,Cypress valley checkpoint,waypoint,30.70,35.12,,0,Outbound checkpoint 2 in the Arava valley. EXERCISE // SIM

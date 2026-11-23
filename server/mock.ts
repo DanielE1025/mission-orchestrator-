@@ -1,15 +1,15 @@
 import type { BusMessage } from './bus/types.js';
 
-// Mock command channel in the REQ-n format agreed with Ragnar. Exact copy-flow wording may differ; parser is tolerant.
+// Mock command channel in the same English record format as the copy flow (flow/en-nodes.json).
 const turn = (key: string, speaker: string, q: string, a: string) =>
-  `סוג: יומן תדריך\nזמן: SIM\nאיש צוות: ${speaker}\nשאלה: ${q}\nתשובה: ${a}`;
-const D = 'כסוף 1 | סרן דניאל | pilot', I = 'כסוף 2 | סרן איתי גל | pilot';
+  `Type: Briefing log\nTime: SIM\nCrew: ${speaker}\nQuestion: ${q}\nAnswer: ${a}`;
+const D = 'Silver 1 | Capt. Daniel Carter | pilot | operational', E = 'Silver 2 | Capt. Ethan Cole | pilot | operational';
 
 export const SCRIPT: Omit<BusMessage, 'id' | 'timestamp' | 'session_id'>[] = [
-  { sender_name: 'P-241', text: turn('P-241', D, 'התחל תדריך', 'שלום סרן דניאל. התדריך שלך מוכן.') },
-  { sender_name: 'P-241', text: turn('P-241', D, 'מה מזג האוויר והסיכונים?', 'אובך מ-19:15, ראות 4 ק"מ; איום "תמר".') },
-  { sender_name: 'P-241', text: turn('P-241', D, 'מאיה לא מרגישה טוב, תודיע למפקד שאני ממליץ על מחליף', 'הכנתי התראת מוכנות לעמדת הפיקוד.\n\nבקשה לאישור: ⟪REQ-1⟫ [סוג: כוח אדם] [דחיפות: גבוהה] [תוכן: סרן מאיה ברק, נווטת כסוף 1, לא מרגישה טוב. סרן דניאל ממליץ על מחליף.]') },
-  { sender_name: 'P-255', text: turn('P-255', I, 'יש עדכון לגבי תדלוק אוויר?', 'אין לי את המידע הזה בחבילת המשימה.\n\nשאלה פתוחה: ⟪REQ-2⟫ תדלוק אוויר בדרך – לא בחבילה') },
+  { sender_name: 'P-241', text: turn('P-241', D, 'Start briefing', 'Thanks, Daniel. You\'re verified. Your briefing is ready.') },
+  { sender_name: 'P-241', text: turn('P-241', D, 'What\'s the weather and the threats?', 'Haze from 19:15, visibility 4 kilometers; simulated SAM site "Tamar" near the target.') },
+  { sender_name: 'P-241', text: turn('P-241', D, 'Maya isn\'t feeling well, tell the commander I recommend a replacement', 'I\'ve sent a readiness alert to Mission Command. I\'ll update you as soon as it\'s handled.\n\nREQUEST FOR APPROVAL: ⟪REQ-1⟫ [Category: personnel] [Urgency: high] [Content: Capt. Maya Brooks, navigator Silver 1, isn\'t feeling well. Capt. Carter recommends a replacement.]') },
+  { sender_name: 'P-255', text: turn('P-255', E, 'Any update on air-to-air refueling?', 'I don\'t have that in the mission package. I\'ve logged it as an open question for the commander.\n\nOPEN QUESTION: ⟪REQ-2⟫ Air-to-air refueling on the route is not in the package') },
 ];
 
 export class MockBus {
@@ -18,17 +18,16 @@ export class MockBus {
   push(m: Omit<BusMessage, 'id' | 'timestamp' | 'session_id'>) {
     this.msgs.push({ ...m, id: `mock-${++this.n}`, timestamp: new Date(Date.now() + this.n).toISOString(), session_id: 'mbc-console-bus' });
   }
-  advance() { const next = SCRIPT[this.msgs.filter(m => m.id.startsWith('mock-') && !/^סוג: (החלטת מפקד|הקפצה מכוננות)/.test(m.text) && !/\nאישור הגעה: /.test(m.text)).length]; if (next) this.push(next); return !!next; }
+  advance() { const next = SCRIPT[this.msgs.filter(m => m.id.startsWith('mock-') && !/^Type: (Commander decision|Standby call-up)/.test(m.text) && !/\nARRIVAL CONFIRMATION: /.test(m.text)).length]; if (next) this.push(next); return !!next; }
   decide(crewKey: string, reqId: string, status: string, note: string) {
-    this.push({ sender_name: crewKey, text: `סוג: החלטת מפקד\nזמן: SIM\nהחליט: מגדלור 0 | סא״ל רון לוי | commander\nהחלטת מפקד: ⟦${crewKey}⟧ ⟪${reqId}⟫ | נושא: ${reqId} | סטטוס: ${status} | הערה: ${note}` });
+    this.push({ sender_name: crewKey, text: `Type: Commander decision\nTime: SIM\nDecided by: Lighthouse 0 | Lt Col Ron Mitchell | commander\nCOMMANDER DECISION: ⟦${crewKey}⟧ ⟪${reqId}⟫ | Subject: ${reqId} | Status: ${status} | Note: ${note}` });
   }
-  /** Mirrors the flow's routed call-up record (v3 prompt rule 17). */
+  /** Mirrors the flow's routed call-up record (prompt rule 17). */
   callup(standbyKey: string, reqId: string, replaces: string, aircraft: string, callsign: string, partner: string, reportAt: string, note = 'SIM') {
-    this.push({ sender_name: standbyKey, text: `סוג: הקפצה מכוננות\nזמן: SIM\nהקפצת כונן: ⟦${standbyKey}⟧ ⟪${reqId}⟫ | מחליף את: ${replaces} | מטוס: ${aircraft} | אות קריאה: ${callsign} | שותף לצוות: ${partner} | שעת התייצבות: ${reportAt} | הערה: ${note}` });
+    this.push({ sender_name: standbyKey, text: `Type: Standby call-up\nTime: SIM\nSTANDBY CALL-UP: ⟦${standbyKey}⟧ ⟪${reqId}⟫ | Replaces: ${replaces} | Aircraft: ${aircraft} | Callsign: ${callsign} | Crew partner: ${partner} | Report time: ${reportAt} | Note: ${note}` });
   }
   reset() {
     this.msgs = [];
-    // E2E needs deterministic fixtures so a pending replacement request always exists.
     if (process.env.MBC_E2E_FIXTURE === '1') for (const m of SCRIPT) this.push(m);
   }
 }

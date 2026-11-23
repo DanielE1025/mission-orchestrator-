@@ -1,0 +1,8 @@
+service_no,duty_start,max_duty_hours,last_rest_hours,notes
+700241,today 13:30,10,11,
+710241,today 13:30,10,10,
+700255,today 13:30,10,12,
+710255,today 09:00,10,9,Morning simulator session before the call-up
+720010,today 12:00,12,10,
+710301,today 16:30,10,12,Standby since 16:30
+700301,today 16:30,10,12,Standby since 16:30

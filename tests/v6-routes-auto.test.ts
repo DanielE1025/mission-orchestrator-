@@ -10,7 +10,7 @@ describe('on-time arrival → requester decision written once (mock)', async () 
     expect((await post('/api/mock/arrival', { crewKey: 'SN-1', answer: '17:00' })).json()).toMatchObject({ action: 'callup_confirmed' });
     for (let n = 0; n < 20 && !state().inbox.find((i: any) => i.id === 'REQ-1').arrivalDecision; n++) await new Promise(r => setTimeout(r, 20));
     await post('/api/mock/advance', {}); await new Promise(r => setTimeout(r, 50)); // more broadcasts must not re-send
-    const decs = (busList() as { text: string }[]).filter(m => /סטטוס: אישור הגעה/.test(m.text));
+    const decs = (busList() as { text: string }[]).filter(m => /Status: arrival confirmed/.test(m.text));
     expect(decs).toHaveLength(1); expect(decs[0].text).toContain('⟦P-241⟧ ⟪REQ-1⟫');
     expect(state().inbox.find((i: any) => i.id === 'REQ-1')).toMatchObject({ callup: { phase: 'callup_confirmed', eta: '17:00' } });
   });

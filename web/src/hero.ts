@@ -1,5 +1,5 @@
 import type { ConsoleState } from './api';
-import { t } from './he';
+import { t } from './en';
 
 export type HeroCounters = {
   readiness: { level: 'ok' | 'warn' | 'danger'; label: string };

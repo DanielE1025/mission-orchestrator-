@@ -39,9 +39,17 @@ export interface CrewMember {
   qualifications?: string[]; availableAt?: string;
   /** SIM: minutes to base at demo start; decreases every minute, resets with the demo. */
   etaMin?: number; formationLead?: boolean;
+  firstName?: string; lastName?: string; serviceNo?: string; reportTime?: string; hasOperationalPhone?: boolean;
 }
 
-// Roster comes from config.json; keys must match the copy flow (no hard-coded crew keys here).
+// v2: the live roster is the published mission's (server/publish.ts); config.json's roster is the mock/test fallback.
+// ROSTER is mutated in place (setRoster) so every module keeps the same reference.
 export const CREW_KEY_RE = /^[A-Z]+-\d+$/;
-export const ROSTER: CrewMember[] = FILE.roster;
-for (const m of ROSTER) if (!CREW_KEY_RE.test(m.key)) throw new Error(`config: crew key ${m.key} does not match ${CREW_KEY_RE}`);
+export const FALLBACK_ROSTER: CrewMember[] = FILE.roster;
+export const ROSTER: CrewMember[] = [];
+export function setRoster(r: CrewMember[]) {
+  for (const m of r) if (!CREW_KEY_RE.test(m.key)) throw new Error(`roster: crew key ${m.key} does not match ${CREW_KEY_RE}`);
+  ROSTER.splice(0, ROSTER.length, ...r);
+}
+// The board always shows the mission's people (built-in roster); a published crew assignment replaces it with the same keys.
+setRoster(FALLBACK_ROSTER);

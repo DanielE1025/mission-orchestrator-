@@ -1,0 +1,4 @@
+tail,type,unit,status,last_inspection,next_inspection_due,configuration,deferred_defects
+241,Two-seat trainer (SIM),Kestrel Training Squadron,serviceable,2026-11-18,2026-12-02,Aerial photography pod; one external fuel tank,None
+255,Two-seat trainer (SIM),Kestrel Training Squadron,serviceable with limitation,2026-11-15,2026-11-29,Aerial photography pod; one external fuel tank,Right landing light inoperative (deferred): night landing only with runway lighting
+311,Two-seat trainer (SIM),Kestrel Training Squadron,in maintenance,2026-11-20,2026-11-27,-,Scheduled inspection

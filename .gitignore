@@ -6,3 +6,10 @@ web/dist/
 work/
 results/
 *.log
+
+# v2 runtime data (uploads, publish state, PINs)
+data/missions/
+data/state/
+data/reference/*.local.json
+demo-package/reference/*.local.json
+.cli-data/

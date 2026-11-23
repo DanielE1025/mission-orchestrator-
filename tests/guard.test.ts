@@ -13,9 +13,15 @@ describe('write guard (allowlist)', () => {
     expect(() => assertAllowed('POST', `${JT}/chat/new`, JSON.stringify({ agent_id: 'copy-agent-1' }), C)).not.toThrow();
     delete process.env.MBC_ALLOW_LIVE_RESET;
   });
+  it('allows PATCH only on the configured copy flow', () => {
+    const body = JSON.stringify({ description: 'v2 test flow' });
+    expect(() => assertAllowed('PATCH', `${LF}/api/v1/flows/${C.flowId}`, body, C)).not.toThrow();
+    expect(() => assertAllowed('PATCH', `${LF}/api/v1/flows/${ORIGINALS.flowId}`, body, C)).toThrow(GuardError);
+    expect(() => assertAllowed('PATCH', `${LF}/api/v1/flows/other-flow`, body, C)).toThrow(GuardError);
+    expect(() => assertAllowed('PATCH', `${LF}/api/v1/flows/${C.flowId}`, JSON.stringify({ id: ORIGINALS.flowId }), C)).toThrow(GuardError);
+  });
   it.each([
     ['POST', `${LF}/api/v1/run/${ORIGINALS.flowId}`, '{}'],
-    ['PATCH', `${LF}/api/v1/flows/copy-flow-1`, '{}'],
     ['DELETE', `${LF}/api/v1/monitor/messages/session/mbc-command-bus`, undefined],
     ['PUT', `${JT}/agents/${ORIGINALS.agentId}`, '{}'],
     ['POST', `${JT}/chat/new`, JSON.stringify({ agent_id: ORIGINALS.agentId })],

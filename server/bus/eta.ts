@@ -1,17 +1,15 @@
 import { asciiDigits } from './digits.js';
-/** B2 arrival-time parsing (mirror of work/v6logic.py parse_eta / eta_decision; same test vectors). */
+/** Arrival-time parsing for the standby's spoken answer (English). Same contract as the v6 Hebrew parser. */
 export type Eta = { kind: 'time'; hhmm: string } | { kind: 'ambiguous'; hour: number } | { kind: 'on_time' } | { kind: 'decline' } | { kind: 'unclear' };
-const HOURW: Record<string, number> = { 'אחת': 1, 'אחד': 1, 'שתיים': 2, 'שתים': 2, 'שלוש': 3, 'ארבע': 4, 'חמש': 5, 'שש': 6, 'שבע': 7, 'שמונה': 8, 'תשע': 9, 'עשר': 10,
-  'אחת עשרה': 11, 'אחת-עשרה': 11, 'שתיים עשרה': 12, 'שתים עשרה': 12 };
-const MINW: Record<string, number> = { 'חצי': 30, 'רבע': 15, 'עשרה': 10, 'עשר': 10, 'חמישה': 5, 'חמש': 5, 'עשרים': 20, 'עשרים וחמש': 25, 'עשרים וחמישה': 25 };
-const MORNING = /בבוקר|לפנות בוקר|בלילה/, AFTERNOON = /אחר הצהריים|אחרי הצהריים|אחה"צ|בערב|בצהריים/;
-const DECLINE = /(?<![א-ת])(?:לא (?:יכול|יכולה|אוכל|אגיע|מגיע|מגיעה|אספיק)|אני לא|לא$|^לא(?![א-ת])|מסרב|מסרבת)/;
-const ONTIME = /^(?:כן|בזמן|כן,? בזמן|מגיע בזמן|מגיעה בזמן|אגיע בזמן)[.!]?$/;
-const alt = (o: Record<string, number>) => Object.keys(o).sort((a, b) => b.length - a.length).map(k => k.replace(/[-]/g, '\\-')).join('|');
+const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
+const MORNING = /\b(?:a\.?m\.?|in the morning)\b/, AFTERNOON = /\b(?:p\.?m\.?|in the afternoon|in the evening|tonight|this evening|this afternoon)\b/;
+const DECLINE = /\b(?:no|nope|can't|cannot|can not|won't|will not|unable|not coming|not going to make it|decline)\b/;
+const ONTIME = /^(?:yes|yeah|yep|affirmative|on time|yes,? on time|i'll be on time|i will be on time|i'll be there on time|right on time)[.!]?$/;
 const pad = (n: number) => String(n).padStart(2, '0');
 const hm = (h: number, m: number, q: 'am' | 'pm' | null) => { if (q === 'pm' && h < 12) h += 12; if (q === 'am' && h === 12) h = 0; return `${pad(h)}:${pad(m)}`; };
 
-/** 12h reading (1-12 with minutes, no qualifier): the half-day nearest the target (target 17:10: "חמש וחצי" -> 17:30). */
+/** 12h reading (1-12, no qualifier): the half-day nearest the target (target 17:10: "five thirty" -> 17:30). */
 function near(h: number, m: number, q: 'am' | 'pm' | null, target?: string) {
   if (q || !target || h < 1 || h > 12) return hm(h, m, q);
   const [th, tm] = target.split(':').map(Number); const t = th * 60 + tm;
@@ -20,27 +18,54 @@ function near(h: number, m: number, q: 'am' | 'pm' | null, target?: string) {
   const best = c.reduce((a, b) => (dist(b) < dist(a) || (dist(b) === dist(a) && b === h * 60 + m) ? b : a));
   return `${pad(Math.floor(best / 60))}:${pad(best % 60)}`;
 }
+/** "twenty five" -> 25, "oh five" -> 5, "five" -> 5; null when not a number phrase. */
+function words(s: string): number | null {
+  const p = s.trim().split(/[\s-]+/);
+  if (p[0] === 'oh' && p[1] && NUM[p[1]] < 10) return NUM[p[1]];
+  if (p.length === 2 && NUM[p[0]] >= 20 && NUM[p[1]] < 10) return NUM[p[0]] + NUM[p[1]];
+  return p.length === 1 && p[0] in NUM ? NUM[p[0]] : null;
+}
+const W = `(?:${Object.keys(NUM).join('|')})`;
 export function parseEta(text: string, target?: string): Eta {
-  let s = asciiDigits(text.normalize('NFKC')).replace(/־/g, ' ').replace(/[\u0591-\u05C7]/g, '').split(/\s+/).filter(Boolean).join(' ').trim();
+  const s = asciiDigits(text.normalize('NFKC')).toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
   const q = MORNING.test(s) ? 'am' : AFTERNOON.test(s) ? 'pm' : null;
   let m = s.match(/(?<![0-9])([0-9]{1,2})[:.]([0-9]{2})(?![0-9])/);
   if (m && +m[1] < 24 && +m[2] < 60) {
-    const lit = m[1].length === 2 && (m[1][0] === '0' || +m[1] >= 13); // "05:30", "17:30": literal 24h
+    const lit = m[1].length === 2 && (m[1][0] === '0' || +m[1] >= 13);
     return { kind: 'time', hhmm: lit ? hm(+m[1], +m[2], q) : near(+m[1], +m[2], q, target) };
+  }
+  m = s.match(/(?<![0-9])([0-9]{1,2}) ?([0-9]{2})(?![0-9])/); // "17 05", "5 30"
+  if (m && +m[1] < 24 && +m[2] < 60 && m[0].includes(' ')) return { kind: 'time', hhmm: +m[1] >= 13 ? hm(+m[1], +m[2], q) : near(+m[1], +m[2], q, target) };
+  // quarter / half past, X past / to H
+  m = s.match(new RegExp(`\\b(quarter|half|${W}(?:[ -]${W})?|[0-9]{1,2})(?: minutes)? (past|after|to|before) (${W}|[0-9]{1,2})\\b`));
+  if (m) {
+    const mm = m[1] === 'quarter' ? 15 : m[1] === 'half' ? 30 : /^[0-9]+$/.test(m[1]) ? +m[1] : words(m[1]);
+    const h = /^[0-9]+$/.test(m[3]) ? +m[3] : NUM[m[3]];
+    if (mm !== null && mm < 60 && h <= 23) {
+      const tot = /past|after/.test(m[2]) ? h * 60 + mm : h * 60 - mm;
+      const hh = Math.floor(((tot % 1440) + 1440) % 1440 / 60), mi = ((tot % 60) + 60) % 60;
+      return { kind: 'time', hhmm: hh >= 13 ? hm(hh, mi, q) : near(hh || 12, mi, q, target) };
+    }
+  }
+  // "seventeen ten", "five thirty", "five oh five", "five o'clock"
+  m = s.match(new RegExp(`\\b(${W})(?:[ -](o'clock|oh [a-z]+|${W}(?:[ -]${W})?))?\\b`));
+  if (m) {
+    const h = NUM[m[1]];
+    if (h <= 23) {
+      if (!m[2] || m[2] === "o'clock") {
+        if (h >= 13) return { kind: 'time', hhmm: `${pad(h)}:00` };
+        if (q) return { kind: 'time', hhmm: hm(h, 0, q) };
+        if (m[2] === "o'clock" || !DECLINE.test(s)) return { kind: 'ambiguous', hour: h };
+      } else {
+        const mm = words(m[2]);
+        if (mm !== null && mm < 60) return { kind: 'time', hhmm: h >= 13 ? hm(h, mm, q) : near(h, mm, q, target) };
+      }
+    }
   }
   m = s.match(/(?<![0-9:])([0-9]{1,2})(?![0-9:])/);
   if (m && +m[1] < 24) {
     const h = +m[1];
     if (h >= 13 || h === 0 || (m[1].length === 2 && m[1][0] === '0')) return { kind: 'time', hhmm: `${pad(h)}:00` };
-    return q ? { kind: 'time', hhmm: hm(h, 0, q) } : { kind: 'ambiguous', hour: h };
-  }
-  const hw = alt(HOURW), mw = alt(MINW);
-  m = s.match(new RegExp(`(?<![א-ת])רבע ל(${hw})(?![א-ת])`));
-  if (m) return { kind: 'time', hhmm: near(HOURW[m[1]] - 1 || 12, 45, q, target) };
-  m = s.match(new RegExp(`(?<![א-ת])(?:ב|עד |ב-|ב־)?(${hw})(?: ו(${mw})(?: דקות)?)?(?![א-ת])`));
-  if (m && m[1]) {
-    const h = HOURW[m[1]];
-    if (m[2]) return { kind: 'time', hhmm: near(h, MINW[m[2]], q, target) };
     return q ? { kind: 'time', hhmm: hm(h, 0, q) } : { kind: 'ambiguous', hour: h };
   }
   if (DECLINE.test(s)) return { kind: 'decline' };

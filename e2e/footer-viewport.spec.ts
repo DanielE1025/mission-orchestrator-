@@ -7,7 +7,7 @@ test('footer (disclaimer + demo bar) stays within viewport at 1440×900 and 1280
 
   const assertFooterInViewport = async (w: number, hgt: number) => {
     await page.setViewportSize({ width: w, height: hgt });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/#/ops', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('main#main')).toBeVisible();
     await expect(page.locator('footer.page-footer')).toBeVisible();
     await expect(page.locator('footer.page-footer .demo-bar')).toBeVisible();

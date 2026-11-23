@@ -5,7 +5,8 @@ test('main landmark is the grid container (boxed), contains all panels, skip lin
   await request.post('/api/reset', { headers: h, data: {} });
   for (let i = 0; i < 5; i++) await request.post('/api/mock/advance', { headers: h, data: {} });
 
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('/#/ops', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('main#main')).toBeVisible();
 
   const main = page.locator('main#main.grid');

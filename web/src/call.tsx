@@ -5,7 +5,8 @@ import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack } from 'livekit-client';
 import { redactCodes } from '../../server/bus/parse';
-import { roleOf, t } from './he';
+import { lineLabel, roleOf, t } from './en';
+import type { Line } from './types-v2';
 import { createMicGate, type MicGate } from './micgate';
 import { MuteButton } from './mutebutton';
 import { JeenLogo } from './brand';
@@ -15,9 +16,11 @@ import './styles.css';
 type Phase = 'loading' | 'connecting' | 'prebinding' | 'mic_permission' | 'agent_speaking' | 'listening' | 'thinking' | 'on_hold' | 'ended' | 'error';
 type Member = { key: string; name: string; role: string; callsign?: string };
 type Info = { crewKey: string; mode: 'briefing' | 'callup'; member: Member; voice: 'livekit' | 'mock' };
-type Line = { id: string; text: string };
+type TranscriptLine = { id: string; text: string };
 
-const callId = new URLSearchParams(location.search).get('id') ?? '';
+const params = new URLSearchParams(location.search);
+const callId = params.get('id') ?? '';
+const simLine = (params.get('line') as Line | null) ?? 'operational';
 const api = (path: string, method = 'GET', body?: unknown) => fetch(path, {
   // Content-Type only with a body: Fastify rejects an empty JSON body with 400 (that broke "end call" via DELETE).
   method, headers: method === 'GET' ? {} : { 'X-MBC-Console': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
@@ -30,7 +33,7 @@ const mic = new BroadcastChannel('mbc-mic');
 function Call() {
   const [info, setInfo] = useState<Info | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [muted, setMuted] = useState(false);
   const [onHold, setOnHold] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -47,8 +50,8 @@ function Call() {
     const tryLoad = async () => {
       const r = await api(`/api/calls/${callId}`).catch(() => null);
       if (stop) return;
-      if (r?.ok) { const d: Info = await r.json(); setInfo(d); document.title = `שיחה · ${d.member.name}`; setPhase('connecting'); return; }
-      if (++n < 15) setTimeout(tryLoad, 300); else { setErr('השיחה לא נמצאה.'); setPhase('error'); }
+      if (r?.ok) { const d: Info = await r.json(); setInfo(d); document.title = `Call · ${d.member.name}`; setPhase('connecting'); return; }
+      if (++n < 15) setTimeout(tryLoad, 300); else { setErr(t('call.not_found')); setPhase('error'); }
     };
     void tryLoad(); return () => { stop = true; };
   }, []);
@@ -75,13 +78,13 @@ function Call() {
     setErr(null); setLines([]); prebound.current = false; setPhase('connecting'); setMicGate(true); setMicMsg('');
     gate.current?.dispose();
     const openMic = async () => {
-      try { if (!onHoldRef.current && !mutedRef.current) await rm.localParticipant.setMicrophoneEnabled(true); } catch { setErr('אין גישה למיקרופון.'); setPhase('error'); return; }
+      try { if (!onHoldRef.current && !mutedRef.current) await rm.localParticipant.setMicrophoneEnabled(true); } catch { setErr(t('call.mic_denied')); setPhase('error'); return; }
       setMicGate(false); setMicMsg(t('call.mic_open')); // one polite announcement; focus does not move
       setPhase(p => (p === 'mic_permission' || p === 'prebinding' || p === 'connecting' ? 'listening' : p));
     };
     const g = createMicGate(() => { void openMic(); }); gate.current = g;
     const r = await api(`/api/calls/${callId}/token`, 'POST', {}).catch(() => null);
-    if (!r?.ok) { setErr('לא ניתן לפתוח ערוץ קול.'); setPhase('error'); return; }
+    if (!r?.ok) { setErr(t('call.no_voice')); setPhase('error'); return; }
     const { token, ws_url } = await r.json() as { token: string; ws_url: string };
     const rm = new Room(); room.current = rm;
 
@@ -144,7 +147,7 @@ function Call() {
   const advance = () => void api('/api/mock/advance', 'POST', {});
 
   const status: Record<Phase, string> = {
-    loading: t('call.connecting'), connecting: t('call.connecting'), prebinding: `מכין את השיחה עבור ${info?.member.name ?? ''}…`,
+    loading: t('call.connecting'), connecting: t('call.connecting'), prebinding: t('call.prebinding', { name: info?.member.name ?? '' }),
     mic_permission: t('call.mic'), agent_speaking: t('call.agent_speaking'), listening: t('call.listening'),
     thinking: slow ? t('call.slow') : t('call.thinking'), on_hold: t('call.on_hold'), ended: t('call.ended'), error: err ?? t('call.error'),
   };
@@ -161,6 +164,7 @@ function Call() {
           <div>
             <h1>{info?.mode === 'callup' ? t('call.callup_title', { name: info.member.name }) : info?.member.name ?? '…'}</h1>
             {info && <p className="muted">{roleOf(info.member)}{info.member.callsign && ` · ${info.member.callsign}`}</p>}
+            <p className="muted">{t('call.line_header', { line: lineLabel(simLine) })}</p>
           </div>
           <JeenLogo size={24} />
         </div>
@@ -175,18 +179,18 @@ function Call() {
         </>}
       </div>
       <p className={`phase ${orb[shown]}`} role="status" aria-live="polite">{status[shown]}</p>
-      {shown === 'prebinding' && <p className="muted">המתן עד שהסוכן יפנה אליך בשמך</p>}
+      {shown === 'prebinding' && <p className="muted">{t('call.wait_greeting')}</p>}
       {['listening', 'agent_speaking', 'thinking'].includes(shown) && <p className="muted">{t('call.id_hint')}</p>}
-      {info?.voice === 'mock' && phase !== 'ended' && <section className="mock" aria-label="סימולציה">
+      {info?.voice === 'mock' && phase !== 'ended' && <section className="mock" aria-label="Simulation">
         <p className="muted">{t('call.mock_note')}</p>
-        <button className="btn-secondary" onClick={advance}>הצעד הבא בתסריט</button>
+        <button type="button" className="btn-secondary" onClick={advance}>{t('call.mock_advance')}</button>
       </section>}
       <p className="sr-only" role="status" aria-live="polite">{micMsg}</p>
-      <ol className="transcript" aria-live="off" aria-label="תמליל הסוכן">{lines.map(l => <li key={l.id}>{l.text}</li>)}</ol>
+      <ol className="transcript" aria-live="off" aria-label="Agent transcript">{lines.map(l => <li key={l.id}>{l.text}</li>)}</ol>
       </main>
       <footer>
         {shown === 'on_hold' && <button className="btn-primary" onClick={takeBack}>{t('call.take_back')}</button>}
-        {phase === 'error' && info?.voice === 'livekit' && <button className="btn-primary" onClick={reconnect}>התחבר מחדש (שיחה חדשה, יידרש קוד שוב)</button>}
+        {phase === 'error' && info?.voice === 'livekit' && <button type="button" className="btn-primary" onClick={reconnect}>{t('call.reconnect')}</button>}
         {phase !== 'ended' && info?.voice === 'livekit' && <MuteButton gated={gated} muted={muted} onToggle={toggleMute} />}
         {phase !== 'ended' ? <button className="btn-danger" onClick={() => void end()}>{t('call.end')}</button>
           : <button className="btn-secondary" onClick={() => window.close()}>{t('call.close')}</button>}

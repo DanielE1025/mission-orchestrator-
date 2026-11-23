@@ -1,8 +1,4 @@
-/** Gendered wording. Unisex names (גיל, רון, …) are deliberately not listed (Ragnar): they get neutral wording.
- * Only names known to be female/male get gendered forms; anything else gets NEUTRAL wording,
- *  never masculine by default. Mirror of web/src/gender.ts (tests/v6-gender.test.ts keeps them identical). */
+/** English UI: wording is gender-neutral, so every name gets the neutral form. Kept for API compatibility. */
 export type Gender = 'f' | 'm' | 'n';
-const F = /(?<![א-ת])(?:נועה|מאיה)(?![א-ת])/;
-const M = /(?<![א-ת])(?:דניאל|איתי|עומר)(?![א-ת])/;
-export const genderOf = (name: string): Gender => (F.test(name) ? 'f' : M.test(name) ? 'm' : 'n');
-export const gw = (name: string, f: string, m: string, n: string) => ({ f, m, n })[genderOf(name)];
+export const genderOf = (_name: string): Gender => 'n';
+export const gw = (_name: string, _f: string, _m: string, n: string) => n;

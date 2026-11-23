@@ -10,7 +10,7 @@ describe('POST /api/accept-eta (mock)', async () => {
     expect((await post('/api/decisions', { requestId: 'REQ-1', action: 'approve' })).statusCode).toBe(200);
     expect(state().inbox.find(i => i.id === 'REQ-1')).toMatchObject({ group: 'in_progress', callup: { phase: 'callup_pending' } });
     expect((await post('/api/accept-eta', { requestId: 'REQ-1', eta: '17:30' })).statusCode).toBe(409); // no late time yet
-    expect((await post('/api/mock/arrival', { crewKey: 'SN-1', answer: 'חמש וחצי' })).json()).toMatchObject({ action: 'late_question' });
+    expect((await post('/api/mock/arrival', { crewKey: 'SN-1', answer: 'half past five' })).json()).toMatchObject({ action: 'late_question' });
     expect(state().inbox.find(i => i.id === 'REQ-1~ETA')).toMatchObject({ kind: 'question', lateEta: { eta: '17:30' } });
     // CSRF guard: no console header / foreign Origin → 403
     expect((await post('/api/accept-eta', { requestId: 'REQ-1', eta: '17:30' }, { host: H.host, 'content-type': 'application/json' })).statusCode).toBe(403);

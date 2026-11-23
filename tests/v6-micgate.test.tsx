@@ -30,9 +30,9 @@ describe('call-window mic gate (§8)', () => {
 
 describe('mute button while gated', async () => {
   const { MuteButton } = await import('../web/src/mutebutton');
-  it('aria-disabled with "המיקרופון ייפתח מיד", no pressed state', () => {
+  it('aria-disabled with mic gate hint, no pressed state', () => {
     const h = renderToStaticMarkup(<MuteButton gated muted={false} onToggle={() => {}} />);
-    expect(h).toContain('aria-disabled="true"'); expect(h).toContain('המיקרופון ייפתח מיד'); expect(h).not.toContain('aria-pressed');
+    expect(h).toContain('aria-disabled="true"'); expect(h).toContain('Microphone opens in a moment'); expect(h).not.toContain('aria-pressed');
   });
   it('open: normal toggle with visible state', () => {
     const h = renderToStaticMarkup(<MuteButton gated={false} muted onToggle={() => {}} />);

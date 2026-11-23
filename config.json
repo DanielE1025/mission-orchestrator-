@@ -1,5 +1,5 @@
 {
-  "_comment": "Non-secret console config. Crew keys MUST equal the copy flow's roster keys (CSVtoData-092ij) and match ⟦[A-Z]+-\\d+⟧. Personal codes never go here. All data is SIM.",
+  "_comment": "Non-secret console config. The roster here is only the mock/test fallback: in v2 the live roster comes from the published mission (data/state/published.json). Crew keys must match ⟦[A-Z]+-\\d+⟧. PINs never go here. All data is SIM.",
   "copies": {
     "flowId": "982efe25-9dae-4c35-aa41-40aef042d6c0",
     "agentId": "69bd87e5-c1f0-4cfc-9dd9-33bebd722f25",
@@ -9,65 +9,86 @@
   "roster": [
     {
       "key": "P-241",
-      "name": "סרן דניאל",
+      "name": "Capt. Daniel Carter",
+      "firstName": "Daniel",
+      "lastName": "Carter",
       "role": "pilot",
       "aircraft": "241",
-      "callsign": "כסוף 1",
+      "callsign": "Silver 1",
       "standby": false,
       "etaMin": 18,
-      "formationLead": true
+      "formationLead": true,
+      "serviceNo": "700241"
     },
     {
       "key": "N-241",
-      "name": "סרן מאיה ברק",
+      "name": "Capt. Maya Brooks",
+      "firstName": "Maya",
+      "lastName": "Brooks",
       "role": "navigator",
       "aircraft": "241",
-      "callsign": "כסוף 1",
+      "callsign": "Silver 1",
       "standby": false,
-      "etaMin": 24
+      "etaMin": 24,
+      "serviceNo": "710241"
     },
     {
       "key": "P-255",
-      "name": "סרן איתי גל",
+      "name": "Capt. Ethan Cole",
+      "firstName": "Ethan",
+      "lastName": "Cole",
       "role": "pilot",
       "aircraft": "255",
-      "callsign": "כסוף 2",
+      "callsign": "Silver 2",
       "standby": false,
-      "etaMin": 15
+      "etaMin": 15,
+      "serviceNo": "700255"
     },
     {
       "key": "N-255",
-      "name": "סגן עומר שחר",
+      "name": "Lt. Ryan Hayes",
+      "firstName": "Ryan",
+      "lastName": "Hayes",
       "role": "navigator",
       "aircraft": "255",
-      "callsign": "כסוף 2",
+      "callsign": "Silver 2",
       "standby": false,
-      "etaMin": 11
+      "etaMin": 11,
+      "serviceNo": "710255"
     },
     {
       "key": "CMD-0",
-      "name": "סא״ל רון לוי",
+      "name": "Lt Col Ron Mitchell",
+      "firstName": "Ron",
+      "lastName": "Mitchell",
       "role": "commander",
-      "callsign": "מגדלור 0",
-      "standby": false
+      "callsign": "Lighthouse 0",
+      "standby": false,
+      "serviceNo": "720010"
     },
     {
       "key": "SN-1",
-      "name": "סרן נועה אדלר",
+      "name": "Capt. Nora Adler",
+      "firstName": "Nora",
+      "lastName": "Adler",
       "role": "navigator",
       "standby": true,
       "availableAt": "17:10",
       "qualifications": [
-        "כשירה לטיסה",
-        "מוסמכת על מטוסי המבנה"
-      ]
+        "Flight ready",
+        "Qualified on both exercise aircraft"
+      ],
+      "serviceNo": "710301"
     },
     {
       "key": "SP-1",
-      "name": "סרן גיל רוזן",
+      "name": "Capt. Grant Ross",
+      "firstName": "Grant",
+      "lastName": "Ross",
       "role": "pilot",
       "standby": true,
-      "availableAt": "17:10"
+      "availableAt": "17:10",
+      "serviceNo": "700301"
     }
   ],
   "doNotUse": [

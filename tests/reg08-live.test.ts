@@ -13,7 +13,7 @@ vi.mock('../server/live.js', async orig => {
     list() { return mb.list(); }
     async refresh() {}
     async reset() { mb.reset(); }
-    async commanderSays(text: string) { said.push(text); mb.decide('N-241', text.match(/⟪(REQ-\d+)⟫/)![1], 'אושר', ''); }
+    async commanderSays(text: string) { said.push(text); mb.decide('N-241', text.match(/⟪(REQ-\d+)⟫/)![1], 'approved', ''); }
   }
   return { ...real, LiveBus };
 });
@@ -32,6 +32,6 @@ describe('REG-08 live path (stubbed channel)', async () => {
     const s = state();
     expect(s.inbox.find(i => i.id === 'REQ-1')!.status).toBe('misrouted');
     expect(s.standby.find(x => x.member.key === 'SN-1')!.status).toBe('available');
-    expect(s.log.some(e => e.kind === 'system' && e.crewKey === 'CMD-0' && /יעד שגוי \(N-241\)/.test(e.text))).toBe(true);
+    expect(s.log.some(e => e.kind === 'system' && e.crewKey === 'CMD-0' && /recorded for N-241 instead of P-241/.test(e.text))).toBe(true);
   }, 30000);
 });

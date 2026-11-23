@@ -1,0 +1,16 @@
+service_no,rank,first_name,last_name,role,unit,qualifications,civilian_phone,operational_phone
+700241,Capt.,Daniel,Carter,pilot,Kestrel Training Squadron (EXERCISE // SIM),Formation lead;Aerial photography,+1-555-0101-2401,+1-555-0151-2401
+710241,Capt.,Maya,Brooks,navigator,Kestrel Training Squadron (EXERCISE // SIM),Formation navigation;Aerial photography,+1-555-0102-2402,+1-555-0152-2402
+700255,Capt.,Ethan,Cole,pilot,Kestrel Training Squadron (EXERCISE // SIM),Formation wing pilot;Aerial photography,+1-555-0103-2501,+1-555-0153-2501
+710255,Lt.,Ryan,Hayes,navigator,Kestrel Training Squadron (EXERCISE // SIM),Formation navigation;Aerial photography,+1-555-0104-2502,+1-555-0154-2502
+720010,Lt Col,Ron,Mitchell,commander,Kestrel Training Squadron (EXERCISE // SIM),Mission command,+1-555-0105-2010,+1-555-0155-2010
+710301,Capt.,Nora,Adler,navigator,Kestrel Training Squadron (EXERCISE // SIM),Flight ready;Qualified on both exercise aircraft,+1-555-0106-1301,+1-555-0156-1301
+700301,Capt.,Grant,Ross,pilot,Kestrel Training Squadron (EXERCISE // SIM),Flight ready;Formation pilot,+1-555-0107-0301,+1-555-0157-0301
+730011,Maj.,Tessa,Ward,operations officer,Kestrel Training Squadron (EXERCISE // SIM),Operations planning,+1-555-0108-3011,+1-555-0158-3011
+730012,Capt.,Owen,Shaw,pilot,Kestrel Training Squadron (EXERCISE // SIM),Instructor pilot,+1-555-0109-3012,+1-555-0159-3012
+730013,Lt.,Leah,Bennett,navigator,Kestrel Training Squadron (EXERCISE // SIM),Navigation instruction,+1-555-0110-3013,+1-555-0160-3013
+730014,TSgt,Felix,Reed,maintenance technician,Kestrel Training Squadron (EXERCISE // SIM),Aircraft inspections,+1-555-0111-3014,+1-555-0161-3014
+730015,SSgt,Iris,Bell,weather technician,Kestrel Training Squadron (EXERCISE // SIM),Weather observations,+1-555-0112-3015,+1-555-0162-3015
+730016,Lt.,Miles,Quinn,intelligence officer,Kestrel Training Squadron (EXERCISE // SIM),Exercise assessment,+1-555-0113-3016,+1-555-0163-3016
+730017,Capt.,Avery,Stone,medical officer,Kestrel Training Squadron (EXERCISE // SIM),Flight medicine,+1-555-0114-3017,+1-555-0164-3017
+730018,SrA,Jules,Price,supply specialist,Kestrel Training Squadron (EXERCISE // SIM),Equipment inventory,+1-555-0115-3018,
