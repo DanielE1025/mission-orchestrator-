@@ -1,0 +1,189 @@
+{
+ "id": "m2",
+ "code": "DL-02",
+ "name": "Operation Desert Lifeline",
+ "kind": "Medical supply airlift",
+ "summary": "One transport aircraft flies urgent medical supplies from Nevatim Airbase to Ramon Airport near Eilat, unloads, and returns to Nevatim.",
+ "date_label": "Tomorrow morning",
+ "report_time": "06:30",
+ "report_place": "the air movements terminal at Nevatim Airbase",
+ "takeoff": "08:00",
+ "landing": "11:30",
+ "base": "Nevatim Airbase",
+ "accent": "#f59e0b",
+ "limits": {
+  "max_wind_kt": 25,
+  "min_visibility_km": 5
+ },
+ "points": [
+  {
+   "place": "Nevatim Airbase",
+   "event": "takeoff",
+   "time": "08:00",
+   "key_point": true,
+   "role": "base"
+  },
+  {
+   "place": "Beersheba",
+   "event": "departure corridor",
+   "time": "08:05",
+   "role": "waypoint"
+  },
+  {
+   "place": "Mitzpe Ramon",
+   "event": "en route",
+   "time": "08:20",
+   "role": "waypoint"
+  },
+  {
+   "place": "Yotvata",
+   "event": "approach",
+   "time": "08:38",
+   "role": "waypoint"
+  },
+  {
+   "place": "Ramon Airport",
+   "event": "landing",
+   "time": "08:45",
+   "key_point": true,
+   "role": "destination"
+  },
+  {
+   "place": "Ovda Airbase",
+   "event": "alternate",
+   "time": "08:45",
+   "role": "alternate"
+  }
+ ],
+ "roster": [
+  {
+   "key": "P-662",
+   "name": "Maj. Leah Navarro",
+   "first": "Leah",
+   "role": "pilot",
+   "aircraft": "662",
+   "flight": "Lifeline 1",
+   "lead": true,
+   "callsign": "Falcon",
+   "partner": "C-662",
+   "pronoun": "she",
+   "report": "06:30",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "C-662",
+   "name": "Capt. Jonah Reyes",
+   "first": "Jonah",
+   "role": "copilot",
+   "aircraft": "662",
+   "flight": "Lifeline 1",
+   "callsign": "Atlas",
+   "partner": "P-662",
+   "pronoun": "he",
+   "report": "06:30",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "L-662",
+   "name": "MSgt Dana Price",
+   "first": "Dana",
+   "role": "loadmaster",
+   "aircraft": "662",
+   "flight": "Lifeline 1",
+   "callsign": "Ember",
+   "pronoun": "she",
+   "report": "06:00",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "CMD-2",
+   "name": "Lt Col Sarah Klein",
+   "first": "Sarah",
+   "role": "commander",
+   "flight": "Command",
+   "callsign": "Harbor",
+   "pronoun": "she",
+   "report": "06:15",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "SC-2",
+   "name": "Capt. Owen Hart",
+   "first": "Owen",
+   "role": "standby_copilot",
+   "covers": "copilot",
+   "standby": true,
+   "callsign": "Cedar",
+   "pronoun": "he",
+   "report": "07:00",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  }
+ ],
+ "register_issues": [
+  {
+   "id": "AC-02",
+   "severity": "warning",
+   "title": "Cargo power outlet deferred",
+   "detail": "One of two cargo power outlets on aircraft 662 is deferred; the temperature-controlled pallet must use the forward outlet",
+   "source": "fleet register",
+   "concerns": [
+    "L-662",
+    "P-662"
+   ]
+  },
+  {
+   "id": "NOTAM-02",
+   "severity": "warning",
+   "title": "GPS interference reported",
+   "detail": "NOTAM: intermittent GPS interference reported in the southern Arava; crews cross-check with inertial and ground-based navigation",
+   "source": "NOTAM",
+   "concerns": [
+    "P-662",
+    "C-662"
+   ]
+  },
+  {
+   "id": "CREW-02",
+   "severity": "info",
+   "title": "Crew rest satisfied",
+   "detail": "All three crew members meet minimum rest before the 06:30 report",
+   "source": "crew duty records",
+   "concerns": []
+  }
+ ],
+ "logistics": "Report at 06:30 to the air movements terminal at Nevatim Airbase (loadmaster 06:00, commander 06:15). Bring ID, flight gear and a water bottle. Air movements desk: Nevatim ext. 2200. Breakfast boxes at the terminal from 06:00.",
+ "contacts": [
+  {
+   "name": "Air movements desk",
+   "detail": "Nevatim ext. 2200"
+  },
+  {
+   "name": "Medical logistics officer",
+   "detail": "Capt. Ilana Ross, ext. 2260"
+  }
+ ],
+ "profile": "airlift",
+ "areas": [
+  "nevatim",
+  "beersheba",
+  "mitzpe",
+  "yotvata",
+  "ramonapt",
+  "ovda"
+ ]
+}

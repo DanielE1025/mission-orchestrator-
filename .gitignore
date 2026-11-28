@@ -1,0 +1,14 @@
+.venv/
+web/node_modules/
+web/dist/
+__pycache__/
+.pytest_cache/
+.DS_Store
+.env
+data/console.key
+data/flow-backups/
+data/workspaces/
+data/*.log
+.handoff/
+.claude/settings.local.json
+video/
