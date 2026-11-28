@@ -1,0 +1,22 @@
+{
+  "_comment": "Public gazetteer (internal reference, shared by all missions). Only entries with public=true are ever sent to public APIs (Open-Meteo, NOAA, OpenStreetMap). Coordinates are approximate public locations.",
+  "places": [
+    {"name": "Ramon Airbase", "aliases": ["ramon air base", "ramon airbase", "ramon base", "ramon"], "group": "ramon", "lat": 30.776, "lon": 34.667, "public": true},
+    {"name": "Mitzpe Ramon", "aliases": ["mitzpe ramon", "ramon crater", "the crater"], "group": "mitzpe", "lat": 30.610, "lon": 34.801, "public": true},
+    {"name": "Hatzeva", "aliases": ["hatzeva", "arava", "the arava", "arava valley"], "group": "arava", "lat": 30.778, "lon": 35.245, "public": true},
+    {"name": "Ovda Airbase", "aliases": ["ovda", "ovda airbase", "ovda air base", "ovda airport"], "group": "ovda", "lat": 29.940, "lon": 34.936, "public": true},
+    {"name": "Ramon Airport", "aliases": ["ramon airport", "ramon international", "ramon international airport", "eilat airport"], "group": "ramonapt", "lat": 29.724, "lon": 35.011, "icao": "LLER", "public": true},
+    {"name": "Eilat", "aliases": ["eilat"], "group": "eilat", "lat": 29.557, "lon": 34.952, "public": true},
+    {"name": "Yotvata", "aliases": ["yotvata"], "group": "yotvata", "lat": 29.893, "lon": 35.060, "public": true},
+    {"name": "Nevatim Airbase", "aliases": ["nevatim", "nevatim airbase", "nevatim air base"], "group": "nevatim", "lat": 31.208, "lon": 35.012, "public": true},
+    {"name": "Beersheba", "aliases": ["beersheba", "beer sheva", "be'er sheva", "beersheva"], "group": "beersheba", "lat": 31.252, "lon": 34.791, "public": true},
+    {"name": "Hatzerim Airbase", "aliases": ["hatzerim"], "group": "hatzerim", "lat": 31.233, "lon": 34.663, "public": true},
+    {"name": "Ramat David Airbase", "aliases": ["ramat david", "ramat david airbase", "ramat david air base"], "group": "ramatdavid", "lat": 32.665, "lon": 35.180, "public": true},
+    {"name": "Haifa", "aliases": ["haifa", "haifa bay", "haifa coast", "the coast"], "group": "haifa", "lat": 32.810, "lon": 34.975, "public": true},
+    {"name": "Haifa Airport", "aliases": ["haifa airport"], "group": "haifaapt", "lat": 32.809, "lon": 35.043, "icao": "LLHA", "public": true},
+    {"name": "Ben Gurion Airport", "aliases": ["ben gurion", "ben gurion airport", "natbag"], "group": "bengurion", "lat": 32.011, "lon": 34.887, "icao": "LLBG", "public": true},
+    {"name": "Tel Aviv", "aliases": ["tel aviv"], "group": "telaviv", "lat": 32.085, "lon": 34.781, "public": true},
+    {"name": "Jerusalem", "aliases": ["jerusalem"], "group": "jerusalem", "lat": 31.778, "lon": 35.235, "public": true},
+    {"name": "Dead Sea", "aliases": ["dead sea", "ein bokek"], "group": "deadsea", "lat": 31.200, "lon": 35.360, "public": true}
+  ]
+}

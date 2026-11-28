@@ -1,3 +1,0 @@
-{ "compilerOptions": { "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
-  "strict": true, "esModuleInterop": true, "skipLibCheck": true, "noEmit": true },
-  "include": ["server", "tests"], "exclude": ["tests/**/*.tsx", "tests/hero.test.ts"] }

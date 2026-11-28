@@ -1,199 +1,148 @@
-/* Call window (UX-SPEC §3.5). URL carries only an opaque call id.
-   Security: tool_calls are never read into state, logged or rendered (they carry crew_id + code).
-   User speech turns are never shown (strongest reading of NTK-10); agent turns pass through redactCodes. */
+/* Call window: the URL carries only an opaque call id. Agent speech is shown; the caller's speech and tool payloads are never
+   rendered or stored. The opening line is an EXACT greeting set server-side just before the LiveKit token is minted. */
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack } from 'livekit-client';
-import { redactCodes } from '../../server/bus/parse';
-import { lineLabel, roleOf, t } from './en';
-import type { Line } from './types-v2';
-import { createMicGate, type MicGate } from './micgate';
-import { MuteButton } from './mutebutton';
-import { JeenLogo } from './brand';
-import './fonts.css';
+import '@fontsource/urbanist/400.css';
+import '@fontsource/urbanist/700.css';
 import './styles.css';
+import { api, LINE, roleOf, type Source } from './api';
+import { createMicGate, type MicGate } from './micgate';
+import { Brand, Trace } from './ui';
 
-type Phase = 'loading' | 'connecting' | 'prebinding' | 'mic_permission' | 'agent_speaking' | 'listening' | 'thinking' | 'on_hold' | 'ended' | 'error';
-type Member = { key: string; name: string; role: string; callsign?: string };
-type Info = { crewKey: string; mode: 'briefing' | 'callup'; member: Member; voice: 'livekit' | 'mock' };
-type TranscriptLine = { id: string; text: string };
+type Phase = 'loading' | 'connecting' | 'agent_speaking' | 'listening' | 'thinking' | 'ended' | 'error';
+type Info = { mission: { code: string; name: string }; member: { name: string; role: string; flight?: string }; mode: 'briefing' | 'callup'; line: string; voice: 'livekit' | 'none' };
+const callId = new URLSearchParams(location.search).get('id') ?? '';
+const STATUS: Record<Phase, string> = { loading: 'Connecting…', connecting: 'Connecting to Mission Command…', agent_speaking: 'Mission Command is speaking',
+  listening: 'Listening: speak now', thinking: 'Checking the mission package…', ended: 'Call ended', error: 'Connection problem' };
 
-const params = new URLSearchParams(location.search);
-const callId = params.get('id') ?? '';
-const simLine = (params.get('line') as Line | null) ?? 'operational';
-const api = (path: string, method = 'GET', body?: unknown) => fetch(path, {
-  // Content-Type only with a body: Fastify rejects an empty JSON body with 400 (that broke "end call" via DELETE).
-  method, headers: method === 'GET' ? {} : { 'X-MBC-Console': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-  body: body === undefined ? undefined : JSON.stringify(body),
-});
-/** "סרן נועה אדלר" → "נועה": the name the agent matches in "זיהוי מראש:". */
-export const spokenName = (full: string) => full.split(/\s+/)[1] ?? full;
-const mic = new BroadcastChannel('mbc-mic');
+type TraceResp = { line: string; verified: boolean; access: 'full' | 'logistics'; turns: { at: string; topic?: string | null; path?: string; src: Source[] }[] };
+
+/** U6 Context card: who is calling, on which line, and what that line is cleared to hear. Rows fill in as identification progresses.
+    The callsign itself never reaches the browser; only "verified". */
+function ContextCard({ info, tr, live }: { info: Info; tr: TraceResp | null; live: boolean }) {
+  const ok = !!tr?.verified;
+  const line = ok && tr?.line ? tr.line : info.line;  // after verification: the line the engine recorded, not the console's pick
+  const op = ok ? tr?.access === 'full' : line === 'operational';
+  const rows: [string, string, 'ok' | 'wait' | 'warn' | 'off'][] = [
+    ['Caller ID', info.member.name, live ? 'ok' : 'wait'],
+    ['Line', `${LINE[line] ?? line}${line === 'operational' ? '' : ' · restricted'}`, !live ? 'wait' : line === 'operational' ? 'ok' : 'warn'],
+    ['Callsign', ok ? 'Verified' : 'Awaiting…', ok ? 'ok' : 'wait'],
+    ['Access', !ok ? '—' : info.mode === 'callup' ? (op ? 'Call-up · mission details' : 'Call-up · logistics only') : op ? 'Full mission briefing' : 'Logistics only', !ok ? 'off' : op ? 'ok' : 'warn'],
+  ];
+  return (
+    <section className="ctx" aria-label="Call context">
+      <header><span>Call context</span><span className="ctx-sim">SIM caller ID</span></header>
+      {rows.map(([k, v, st], i) => (
+        <div key={k} className={`ctx-row ${st}`} style={{ ['--i' as string]: i }}><span className="ctx-k">{k}</span><span className="ctx-v">{v}</span>
+          <span className="ctx-ic" aria-hidden="true">{st === 'ok' ? '✓' : st === 'warn' ? '!' : st === 'wait' ? '' : ''}</span></div>))}
+    </section>
+  );
+}
 
 function Call() {
   const [info, setInfo] = useState<Info | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
-  const [lines, setLines] = useState<TranscriptLine[]>([]);
+  const [lines, setLines] = useState<{ id: string; text: string }[]>([]);
   const [muted, setMuted] = useState(false);
-  const [onHold, setOnHold] = useState(false);
-  const [slow, setSlow] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const room = useRef<Room | null>(null);
-  const prebound = useRef(false);
   const gate = useRef<MicGate | null>(null);
-  const [micGate, setMicGate] = useState(true); // §8: closed until the gate opens
-  const [micMsg, setMicMsg] = useState('');
+  const attempt = useRef(0);
+  const [tr, setTr] = useState<TraceResp | null>(null);
 
-  // 1. resolve the opaque id (the console registers it right after window.open; retry briefly)
   useEffect(() => {
-    let n = 0; let stop = false;
-    const tryLoad = async () => {
-      const r = await api(`/api/calls/${callId}`).catch(() => null);
-      if (stop) return;
-      if (r?.ok) { const d: Info = await r.json(); setInfo(d); document.title = `Call · ${d.member.name}`; setPhase('connecting'); return; }
-      if (++n < 15) setTimeout(tryLoad, 300); else { setErr(t('call.not_found')); setPhase('error'); }
+    let n = 0, stop = false;
+    const load = async () => {
+      try { const d = await api<Info>(`/api/calls/${callId}`); if (!stop) { setInfo(d); document.title = `Call · ${d.member.name}`; setPhase('connecting'); } }
+      catch { if (!stop && ++n < 20) setTimeout(load, 300); else if (!stop) { setErr('Call not found.'); setPhase('error'); } }
     };
-    void tryLoad(); return () => { stop = true; };
+    void load(); return () => { stop = true; };
   }, []);
-
-  // 2. heartbeat + single active mic across call windows
   useEffect(() => {
     if (!info) return;
-    const beat = () => void api(`/api/calls/${callId}/heartbeat`, 'POST', { onHold });
-    beat(); const h = setInterval(beat, 5000);
+    // Stop after 3 failed beats in a row (call ended or server restarted) instead of polling a dead call forever.
+    let misses = 0;
+    const beat = () => void api(`/api/calls/${callId}/heartbeat`, 'POST', {})
+      .then(() => { misses = 0; })
+      .catch(() => { if (++misses >= 3) clearInterval(h); });
+    const h = setInterval(beat, 5000); beat();
     return () => clearInterval(h);
-  }, [info, onHold]);
+  }, [info]);
+
   useEffect(() => {
     if (!info) return;
-    mic.postMessage({ take: callId });
-    mic.onmessage = e => { if (e.data?.take && e.data.take !== callId) { setOnHold(true); void room.current?.localParticipant.setMicrophoneEnabled(false); } };
+    let stop = false;
+    const poll = () => void api<TraceResp>(`/api/calls/${callId}/trace`).then(d => { if (!stop) setTr(d); }).catch(() => undefined);
+    const h = setInterval(poll, 1500); poll();
+    return () => { stop = true; clearInterval(h); };
   }, [info]);
-  const takeBack = () => { mic.postMessage({ take: callId }); setOnHold(false); if (!muted && gate.current?.isOpen()) void room.current?.localParticipant.setMicrophoneEnabled(true); };
 
-  // 3. thinking > 12 s → "slow"
-  useEffect(() => { setSlow(false); if (phase !== 'thinking') return; const h = setTimeout(() => setSlow(true), 12000); return () => clearTimeout(h); }, [phase]);
-
-  // 4. LiveKit voice
-  const connect = useCallback(async (i: Info) => {
-    setErr(null); setLines([]); prebound.current = false; setPhase('connecting'); setMicGate(true); setMicMsg('');
+  const connect = useCallback(async () => {
+    const gen = ++attempt.current; // a later end/unmount invalidates this attempt
+    setErr(null); setLines([]); setPhase('connecting');
+    let rm: Room;
     gate.current?.dispose();
-    const openMic = async () => {
-      try { if (!onHoldRef.current && !mutedRef.current) await rm.localParticipant.setMicrophoneEnabled(true); } catch { setErr(t('call.mic_denied')); setPhase('error'); return; }
-      setMicGate(false); setMicMsg(t('call.mic_open')); // one polite announcement; focus does not move
-      setPhase(p => (p === 'mic_permission' || p === 'prebinding' || p === 'connecting' ? 'listening' : p));
-    };
-    const g = createMicGate(() => { void openMic(); }); gate.current = g;
-    const r = await api(`/api/calls/${callId}/token`, 'POST', {}).catch(() => null);
-    if (!r?.ok) { setErr(t('call.no_voice')); setPhase('error'); return; }
-    const { token, ws_url } = await r.json() as { token: string; ws_url: string };
-    const rm = new Room(); room.current = rm;
-
-    rm.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => { if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach()); });
-    rm.on(RoomEvent.Disconnected, () => { setPhase(p => (p === 'ended' ? p : 'error')); setErr(e => e ?? t('call.error')); });
-    // Agent turns only. Each stream is one segment; update it as chunks arrive.
+    const g = createMicGate(async () => { try { await rm.localParticipant.setMicrophoneEnabled(true); } catch { setErr('Microphone permission denied.'); setPhase('error'); } });
+    gate.current = g;
+    let tok: { token: string; ws_url: string };
+    try { tok = await api(`/api/calls/${callId}/token`, 'POST', {}); } catch (e) { setErr((e as Error).message); setPhase('error'); return; }
+    if (gen !== attempt.current) { g.dispose(); return; }
+    rm = new Room(); room.current = rm;
+    rm.on(RoomEvent.TrackSubscribed, (t: RemoteTrack) => { if (t.kind === Track.Kind.Audio) document.body.appendChild(t.attach()); });
+    rm.on(RoomEvent.Disconnected, () => setPhase(p => (p === 'ended' ? p : 'error')));
     rm.registerTextStreamHandler('lk.transcription', async (reader, who) => {
-      if (who.identity === rm.localParticipant.identity) { for await (const _ of reader) { /* drop user speech */ } return; }
+      if (who.identity === rm.localParticipant.identity) { for await (const _ of reader) { /* caller speech is never shown */ } return; }
       const id = reader.info.attributes?.['lk.segment_id'] ?? reader.info.id; let acc = '';
       for await (const chunk of reader) {
-        acc += chunk; const text = redactCodes(acc);
-        if (/^[\s.…]*$/.test(text)) continue; // the agent's silent ack of the early identification
-        gate.current?.response(); // real agent text (counts only after the early identification was sent)
-        setLines(ls => { const k = ls.findIndex(l => l.id === id); if (k < 0) return [...ls, { id, text }].slice(-40); const c = ls.slice(); c[k] = { id, text }; return c; });
+        acc += chunk; if (/^[\s.…]*$/.test(acc)) continue;
+        g.response();
+        setLines(ls => { const k = ls.findIndex(l => l.id === id); if (k < 0) return [...ls, { id, text: acc }].slice(-30); const c = ls.slice(); c[k] = { id, text: acc }; return c; });
       }
     });
-    rm.registerTextStreamHandler('tool_calls', async reader => { for await (const _ of reader) { /* never stored, logged or shown */ } });
-
-    // The name is spoken by an EXACT greeting that the server sets on the copy agent before minting the token
-    // ("היי נועה, כאן עמדת הפיקוד..."), so no LLM writes the opening and nothing is sent over chat (the old
-    // "זיהוי מראש" message raced the greeting: doubled or silent openings). The agent takes the name from its greeting.
-    let sawSpeaking = false;
-    const prebind = async () => {
-      if (prebound.current) return; prebound.current = true; setPhase('prebinding');
-      g.identSent();
-      // Show the permission hint only if the browser will actually prompt.
-      const perm = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).then(p => p.state).catch(() => 'prompt');
-      if (perm !== 'granted') setPhase(p => (p === 'prebinding' ? 'mic_permission' : p));
-      // the mic itself is opened by the gate (a response after the early-ident, or 5 s)
-    };
-    const onAgentState = (p: RemoteParticipant) => {
+    rm.registerTextStreamHandler('tool_calls', async reader => { for await (const _ of reader) { /* never stored or shown */ } });
+    const onState = (p: RemoteParticipant) => {
       const s = p.attributes['lk.agent.state'];
-      if (s === 'speaking') { sawSpeaking = true; setPhase('agent_speaking'); }
-      else if (s === 'thinking') setPhase('thinking');
-      else if (s === 'listening' && (sawSpeaking || prebound.current)) setPhase('listening');
+      if (s === 'speaking') setPhase('agent_speaking'); else if (s === 'thinking') setPhase('thinking'); else if (s === 'listening') setPhase('listening');
     };
-    rm.on(RoomEvent.ParticipantAttributesChanged, (_c, p) => { if (p !== rm.localParticipant) onAgentState(p as RemoteParticipant); });
-    rm.on(RoomEvent.ParticipantConnected, p => { if (p.isAgent || /agent/i.test(p.identity)) void prebind(); }); // the agent joined after us
-    try { await rm.connect(ws_url, token); } catch { setErr(t('call.error')); setPhase('error'); return; }
-    g.start(); // at most 5 s from here, even if the early identification is never sent
-    if (rm.remoteParticipants.size > 0) void prebind(); // the agent was already in the room
-    rm.remoteParticipants.forEach(onAgentState);
+    rm.on(RoomEvent.ParticipantAttributesChanged, (_c, p) => { if (p !== rm.localParticipant) onState(p as RemoteParticipant); });
+    try { await rm.connect(tok.ws_url, tok.token); } catch { setErr('Could not join the voice room.'); setPhase('error'); return; }
+    if (gen !== attempt.current) { g.dispose(); void rm.disconnect(); return; } // ended while joining
+    g.identSent(); g.start(); // mic opens after the greeting starts (or 5 s), so the caller does not talk over it
+    rm.remoteParticipants.forEach(onState);
   }, []);
-  const onHoldRef = useRef(onHold); onHoldRef.current = onHold;
-  const mutedRef = useRef(muted); mutedRef.current = muted;
-  useEffect(() => { if (info?.voice === 'livekit') void connect(info); return () => { void room.current?.disconnect(); }; }, [info, connect]);
+  useEffect(() => { if (info?.voice === 'livekit') void connect(); else if (info) { setErr('Jeen Talk voice is not configured on the console.'); setPhase('error'); } return () => { attempt.current++; gate.current?.dispose(); void room.current?.disconnect(); }; }, [info, connect]);
 
-  const end = async () => { setPhase('ended'); await room.current?.disconnect(); await api(`/api/calls/${callId}`, 'DELETE'); };
-  // Reconnect = new session (the code is required again), per §3.5.
-  const reconnect = () => { if (info) void room.current?.disconnect().then(() => connect(info)); };
-  const toggleMute = useCallback(() => { if (!gate.current?.isOpen()) return; // §8: disabled while the gate is closed
-    setMuted(m => { const n = !m; void room.current?.localParticipant.setMicrophoneEnabled(!n && !onHoldRef.current); return n; }); }, []);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement)) toggleMute(); if (e.key === 'Escape') e.preventDefault(); };
-    window.addEventListener('keydown', k); const bye = () => navigator.sendBeacon?.(`/api/calls/${callId}/bye`);
-    window.addEventListener('pagehide', bye); return () => { window.removeEventListener('keydown', k); window.removeEventListener('pagehide', bye); };
-  }, [toggleMute]);
+  const end = async () => { attempt.current++; gate.current?.dispose(); setPhase('ended'); await room.current?.disconnect(); await api(`/api/calls/${callId}`, 'DELETE').catch(() => undefined); };
+  const toggleMute = () => setMuted(m => { void room.current?.localParticipant.setMicrophoneEnabled(m); return !m; });
+  useEffect(() => { const bye = () => navigator.sendBeacon?.(`/api/calls/${callId}/bye`); window.addEventListener('pagehide', bye); return () => window.removeEventListener('pagehide', bye); }, []);
 
-  // Mock: no voice; drive the scripted bus from here.
-  const advance = () => void api('/api/mock/advance', 'POST', {});
-
-  const status: Record<Phase, string> = {
-    loading: t('call.connecting'), connecting: t('call.connecting'), prebinding: t('call.prebinding', { name: info?.member.name ?? '' }),
-    mic_permission: t('call.mic'), agent_speaking: t('call.agent_speaking'), listening: t('call.listening'),
-    thinking: slow ? t('call.slow') : t('call.thinking'), on_hold: t('call.on_hold'), ended: t('call.ended'), error: err ?? t('call.error'),
-  };
-  const gated = info?.voice === 'livekit' && micGate && phase !== 'ended' && phase !== 'error';
-  const shown: Phase = onHold && phase !== 'ended' ? 'on_hold' : gated && phase !== 'agent_speaking' ? 'connecting' : phase;
-  // Voice indicator (§3.5): colour + always the status text beside it, never colour alone.
-  const orb: Record<Phase, string> = { loading: 'c-muted', connecting: 'c-muted', prebinding: 'c-warn', mic_permission: 'c-warn',
-    agent_speaking: 'c-info', listening: 'c-ok', thinking: 'c-accent', on_hold: 'c-muted', ended: 'c-muted', error: 'c-danger' };
-  const speaking = shown === 'agent_speaking';
+  const lastTurn = tr?.turns[tr.turns.length - 1];
+  const lastSrc = lastTurn?.src?.length ? lastTurn : undefined;  // the latest answer's own trace; none -> nothing shown
   return (
     <div className="call">
-      <header>
-        <div className="call-head">
-          <div>
-            <h1>{info?.mode === 'callup' ? t('call.callup_title', { name: info.member.name }) : info?.member.name ?? '…'}</h1>
-            {info && <p className="muted">{roleOf(info.member)}{info.member.callsign && ` · ${info.member.callsign}`}</p>}
-            <p className="muted">{t('call.line_header', { line: lineLabel(simLine) })}</p>
-          </div>
-          <JeenLogo size={24} />
+      <header className="call-h">
+        <Brand size={22} />
+        <div className="call-who">
+          <h1>{info?.mode === 'callup' ? `Call-up · ${info.member.name}` : info?.member.name ?? '…'}</h1>
+          {info && <p className="muted">{roleOf(info.member.role)}{info.member.flight ? ` · ${info.member.flight}` : ''} · {info.mission.code}</p>}
+          {info && <p className="muted small">Simulated caller ID: {LINE[info.line]}</p>}
         </div>
       </header>
-      <main>
-      <div className={`voice ${orb[shown]}${speaking ? ' speaking' : ''}`} aria-hidden="true">
-        <div className="voice-core" />
-        {speaking && <>
-          <div className="voice-ring r1" />
-          <div className="voice-ring r2" />
-          <div className="voice-ring r3" />
-        </>}
-      </div>
-      <p className={`phase ${orb[shown]}`} role="status" aria-live="polite">{status[shown]}</p>
-      {shown === 'prebinding' && <p className="muted">{t('call.wait_greeting')}</p>}
-      {['listening', 'agent_speaking', 'thinking'].includes(shown) && <p className="muted">{t('call.id_hint')}</p>}
-      {info?.voice === 'mock' && phase !== 'ended' && <section className="mock" aria-label="Simulation">
-        <p className="muted">{t('call.mock_note')}</p>
-        <button type="button" className="btn-secondary" onClick={advance}>{t('call.mock_advance')}</button>
-      </section>}
-      <p className="sr-only" role="status" aria-live="polite">{micMsg}</p>
-      <ol className="transcript" aria-live="off" aria-label="Agent transcript">{lines.map(l => <li key={l.id}>{l.text}</li>)}</ol>
+      {info && <ContextCard info={info} tr={tr} live={!['loading', 'connecting', 'error'].includes(phase) || !!tr?.turns.length} />}
+      <main className="call-main">
+        <div className={`orb ${phase}`} aria-hidden="true"><span /><span /><span /></div>
+        <p className="call-status" role="status" aria-live="polite">{err ?? STATUS[phase]}</p>
+        {['listening', 'agent_speaking', 'thinking'].includes(phase) && <p className="muted small">Confirm the line, then say your callsign when asked.</p>}
+        {/* No live transcript: Jeen Talk streams the agent's words as text chunks, which read as "typing" on screen.
+            The call window shows the voice conversation only (status, context card, Source Trace). */}
+        <span hidden aria-live="polite">{lines[lines.length - 1]?.text}</span>
+        {lastSrc && <div className="call-trace" key={lastSrc.at}><Trace src={lastSrc.src} dark stagger title="Answer built from" /></div>}
       </main>
-      <footer>
-        {shown === 'on_hold' && <button className="btn-primary" onClick={takeBack}>{t('call.take_back')}</button>}
-        {phase === 'error' && info?.voice === 'livekit' && <button type="button" className="btn-primary" onClick={reconnect}>{t('call.reconnect')}</button>}
-        {phase !== 'ended' && info?.voice === 'livekit' && <MuteButton gated={gated} muted={muted} onToggle={toggleMute} />}
-        {phase !== 'ended' ? <button className="btn-danger" onClick={() => void end()}>{t('call.end')}</button>
-          : <button className="btn-secondary" onClick={() => window.close()}>{t('call.close')}</button>}
+      <footer className="call-f">
+        {phase === 'error' && info?.voice === 'livekit' && <button className="btn primary" onClick={() => void room.current?.disconnect().then(connect)}>Reconnect</button>}
+        {phase !== 'ended' && phase !== 'error' && <button className="btn" aria-pressed={muted} onClick={toggleMute}>{muted ? 'Unmute' : 'Mute'}</button>}
+        {phase !== 'ended' ? <button className="btn reject" onClick={() => void end()}>End call</button> : <button className="btn" onClick={() => { if (window.parent !== window) window.parent.postMessage({ m03: 'close', id: callId }, location.origin); else window.close(); }}>Close</button>}
       </footer>
     </div>
   );

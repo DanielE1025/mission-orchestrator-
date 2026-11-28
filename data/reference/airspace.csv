@@ -1,4 +1,0 @@
-id,name,type,active_from,active_to,floor_ft,ceiling_ft,affects,notes
-R-ALPHA,Alpha exercise range,reserved for SD-01,19:10,19:50,0,20000,target_area,Range booked for Silver flight. Outside this window the range is closed to the formation. EXERCISE // SIM
-NOTAM-PINE,Pine crater checkpoint,temporary restriction,18:40,19:00,0,6000,route,Civil helicopter traffic below 6000 ft near Pine. Cruise at 15000 ft is clear. EXERCISE // SIM
-NOTAM-STH,South Air Base,runway works,20:30,22:00,0,0,alternate,Runway 18/36 shortened by 600 m during evening works: alternate usable with reduced length. EXERCISE // SIM

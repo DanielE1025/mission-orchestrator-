@@ -1,0 +1,183 @@
+{
+ "id": "m3",
+ "code": "BH-03",
+ "name": "Operation Blue Horizon",
+ "kind": "Maritime search and rescue",
+ "summary": "A search and rescue helicopter from Ramat David Airbase searches Sector Delta off the Haifa coast for a disabled fishing boat with three people aboard, and evacuates survivors to Haifa.",
+ "date_label": "This afternoon",
+ "report_time": "13:00",
+ "report_place": "the rescue squadron ready room at Ramat David Airbase",
+ "takeoff": "14:00",
+ "landing": "16:30",
+ "base": "Ramat David Airbase",
+ "accent": "#14b8a6",
+ "limits": {
+  "max_wind_kt": 35,
+  "min_visibility_km": 3
+ },
+ "points": [
+  {
+   "place": "Ramat David Airbase",
+   "event": "takeoff",
+   "time": "14:00",
+   "key_point": true,
+   "role": "base"
+  },
+  {
+   "place": "Haifa",
+   "event": "coast-out",
+   "time": "14:12",
+   "role": "waypoint"
+  },
+  {
+   "name": "Sector Delta",
+   "aliases": [
+    "sector delta",
+    "delta",
+    "the search area",
+    "search area",
+    "the sector"
+   ],
+   "group": "delta",
+   "lat": 32.95,
+   "lon": 34.7,
+   "public": false,
+   "event": "on scene",
+   "time": "14:25",
+   "key_point": true,
+   "role": "target"
+  },
+  {
+   "place": "Haifa Airport",
+   "event": "alternate",
+   "time": "16:30",
+   "role": "alternate"
+  }
+ ],
+ "roster": [
+  {
+   "key": "P-920",
+   "name": "Capt. Noah Grant",
+   "first": "Noah",
+   "role": "pilot",
+   "aircraft": "920",
+   "flight": "Rescue 7",
+   "lead": true,
+   "callsign": "Orca",
+   "partner": "C-920",
+   "pronoun": "he",
+   "report": "13:00",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "C-920",
+   "name": "Lt. Ella Moss",
+   "first": "Ella",
+   "role": "copilot",
+   "aircraft": "920",
+   "flight": "Rescue 7",
+   "callsign": "Pike",
+   "partner": "P-920",
+   "pronoun": "she",
+   "report": "13:00",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "H-920",
+   "name": "SSgt Ben Avery",
+   "first": "Ben",
+   "role": "hoist_operator",
+   "aircraft": "920",
+   "flight": "Rescue 7",
+   "callsign": "Marlin",
+   "pronoun": "he",
+   "report": "13:00",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "CMD-3",
+   "name": "Maj. Rachel Stone",
+   "first": "Rachel",
+   "role": "commander",
+   "flight": "Command",
+   "callsign": "Beacon",
+   "pronoun": "she",
+   "report": "12:45",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "SC-3",
+   "name": "Lt. Sam Ortiz",
+   "first": "Sam",
+   "role": "standby_copilot",
+   "covers": "copilot",
+   "standby": true,
+   "callsign": "Drift",
+   "pronoun": "he",
+   "report": "13:30",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  }
+ ],
+ "register_issues": [
+  {
+   "id": "AC-03",
+   "severity": "warning",
+   "title": "Hoist near inspection limit",
+   "detail": "The rescue hoist on helicopter 920 has 14 lift cycles left before its scheduled inspection; plan no more than 4 lifts per sortie",
+   "source": "fleet register",
+   "concerns": [
+    "H-920",
+    "P-920"
+   ]
+  },
+  {
+   "id": "SEA-03",
+   "severity": "warning",
+   "title": "Sea state rising",
+   "detail": "Sea state forecast to rise from 3 to 4 after 15:30, which complicates the hoist and the swimmer recovery",
+   "source": "maritime forecast",
+   "concerns": []
+  },
+  {
+   "id": "LIGHT-03",
+   "severity": "info",
+   "title": "Daylight window",
+   "detail": "Sunset is around 16:45; recovery to Ramat David may be in twilight",
+   "source": "almanac",
+   "concerns": []
+  }
+ ],
+ "logistics": "Report at 13:00 to the rescue squadron ready room at Ramat David Airbase (commander 12:45). Bring ID, flight gear and survival vest; immersion suits are issued at the ready room. Rescue coordination desk: Ramat David ext. 3300.",
+ "contacts": [
+  {
+   "name": "Rescue coordination desk",
+   "detail": "Ramat David ext. 3300"
+  },
+  {
+   "name": "Navy liaison",
+   "detail": "Haifa naval base duty officer, ext. 3390"
+  }
+ ],
+ "profile": "sar",
+ "areas": [
+  "ramatdavid",
+  "haifa",
+  "delta",
+  "haifaapt"
+ ]
+}

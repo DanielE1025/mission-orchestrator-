@@ -1,15 +1,14 @@
-node_modules/
+.venv/
+web/node_modules/
 web/dist/
+__pycache__/
+.pytest_cache/
+.DS_Store
 .env
-.env*
-!.env.example
-work/
-results/
-*.log
-
-# v2 runtime data (uploads, publish state, PINs)
-data/missions/
-data/state/
-data/reference/*.local.json
-demo-package/reference/*.local.json
-.cli-data/
+data/console.key
+data/flow-backups/
+data/workspaces/
+data/*.log
+.handoff/
+.claude/settings.local.json
+video/

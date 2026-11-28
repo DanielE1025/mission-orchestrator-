@@ -1,138 +1,55 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ConsoleState as Reduced } from '../../server/bus/reduce';
-import type { DirectoryPayload, DocumentsPayload, Line, MissionPayload } from './types-v2';
-export type { CrewState, InboxItem, StandbyState, LogEntry } from '../../server/bus/reduce';
-export type { DecisionRec } from '../../server/bus/types';
-export type ConsoleState = Reduced & {
-  meta: { mode: 'mock' | 'live'; resetEnabled: boolean; voice: 'livekit' | 'mock' };
+export type MissionSummary = {
+  id: string; code: string; name: string; kind: string; summary: string; accent?: string; dateLabel?: string; base: string;
+  takeoff: string; landing?: string; reportTime: string; reportPlace: string; docCount: number; readiness: 'ready' | 'partial' | 'empty';
+  active: boolean; version?: number; publishedAt?: string;
+  profile?: string; crewCount?: number; standbyCount?: number;
+  agent?: { name: string; channel: string; lines: string }; sources?: Source[];
 };
+/** One data source behind the console or an agent answer. kind drives the LIVE / SNAPSHOT / INTERNAL / SYNTHETIC / DOC badge. */
+export type Source = { kind: 'live' | 'snapshot' | 'internal' | 'synthetic' | 'doc' | 'channel'; label: string; at?: string };
+export type Person = { key: string; name: string; first: string; role: string; aircraft?: string; flight?: string; lead?: boolean;
+  standby?: boolean; covers?: string; report?: string; pronoun?: string; lines?: string[] };
+export type Doc = { id: string; filename: string; type: string; type_label: string; mission_code?: string; version: number; title: string;
+  chars: number; sections: number; issues: { level: 'error' | 'warning'; text: string }[] };
+export type Wx = { place: string; event?: string; time?: string; role?: string; now?: string; forecast?: string; at?: string; sunset?: string; fetched?: string; error?: string };
+export type Hosp = { name: string; lat: number; lon: number; near: string; km: number };
+export type History = { id: string; date: string; name: string; profile: string; outcome: string; incidents: string[]; lesson: string; days_ago: number; why: string };
+export type Issue = { id: string; severity: 'critical' | 'warning' | 'info'; title: string; detail: string; source: string; command_only?: boolean };
+export type Point = { name: string; event?: string; time?: string; role?: string; public?: boolean; lat: number; lon: number; key_point?: boolean };
+export type MissionDetail = MissionSummary & {
+  roster: Person[]; points: Point[]; documents: Doc[];
+  readinessDetail: { level: string; checks: { item: string; ok: boolean }[]; superseded: string[]; excluded: string[]; current: string[] };
+  weather: Wx[]; weatherAt?: number; osm: { fetched?: string; hospitals?: Hosp[]; airfields?: Hosp[]; error?: string };
+  history: History[]; lastActivity: History | null; issues: Issue[]; logistics: string; contacts: { name: string; detail: string }[];
+  picture?: { version: number; approved?: string; title: string; sections: { title: string; roles: string[]; text: string }[] } | null;
+};
+export type Crew = Person & { status: 'not_called' | 'called' | 'briefed' | 'in_call'; topics: string[]; lastLine?: string; lastAt?: string;
+  replacedBy?: string | null; update?: 'pending' | 'delivered' | null; callup?: { req: string; eta?: string; status?: string } | null };
+export type InboxItem = { id: string; type: 'request' | 'question'; crewKey: string; crewName: string; category?: string; urgency: string;
+  content: string; at?: string; status: string; note: string; replaces?: string; replacesName?: string; suggested?: string; suggestedName?: string;
+  callup: { standby: string; standbyName: string; report?: string; phase: 'awaiting_call' | 'confirmed' | 'late' | 'declined'; eta?: string; accepted?: boolean } | null };
+export type LogLine = { at?: string; crewKey?: string; crewName: string; q: string; a: string; path?: string; line?: string; topic?: string | null; src?: Source[] };
+export type State = { mission: string; crew: Crew[]; inbox: InboxItem[]; log: LogLine[]; events: { at: string; text: string }[];
+  calls: { id: string; crewKey: string; mode: string; line: string; startedAt: string }[]; channelError?: string | null;
+  messages?: { id: string; at?: string; text: string; all: boolean; to: { key: string; name: string; delivered: boolean }[] }[] };
 
-export type Conn = 'connecting' | 'live' | 'reconnecting' | 'down';
-
-const LOCALE = 'en-US';
-
-/** Live console state over SSE. After 3 failed reconnects the status is "down" until reconnect() is called. */
-export function useConsoleState() {
-  const [state, setState] = useState<ConsoleState | null>(null);
-  const [conn, setConn] = useState<Conn>('connecting');
-  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const [nonce, setNonce] = useState(0);
-  const fails = useRef(0);
-  useEffect(() => {
-    const es = new EventSource('/api/stream');
-    es.addEventListener('state', e => {
-      setState(JSON.parse((e as MessageEvent).data));
-      setConn('live');
-      setUpdatedAt(new Date());
-      fails.current = 0;
-    });
-    es.onerror = () => {
-      fails.current++;
-      if (fails.current >= 3) {
-        setConn('down');
-        es.close();
-      } else setConn('reconnecting');
-    };
-    return () => es.close();
-  }, [nonce]);
-  return { state, conn, updatedAt, reconnect: () => { fails.current = 0; setConn('connecting'); setNonce(n => n + 1); } };
-}
-
-export function useMissionState() {
-  const [mission, setMission] = useState<MissionPayload | null>(null);
-  const [conn, setConn] = useState<Conn>('connecting');
-  const refresh = useCallback(async () => {
-    try {
-      const r = await fetch('/api/mission');
-      if (!r.ok) throw new Error(String(r.status));
-      setMission(await r.json());
-      setConn('live');
-    } catch {
-      setConn('down');
-    }
-  }, []);
-  useEffect(() => {
-    void refresh();
-    const es = new EventSource('/api/stream');
-    es.addEventListener('mission', e => {
-      setMission(JSON.parse((e as MessageEvent).data));
-      setConn('live');
-    });
-    es.onerror = () => setConn('reconnecting');
-    return () => es.close();
-  }, [refresh]);
-  return { mission, conn, refresh };
-}
-
-export function useDocumentsState() {
-  const [docs, setDocs] = useState<DocumentsPayload | null>(null);
-  const load = useCallback(async () => {
-    const r = await fetch('/api/documents');
-    if (r.ok) setDocs(await r.json());
-  }, []);
-  useEffect(() => {
-    void load();
-    const es = new EventSource('/api/stream');
-    es.addEventListener('documents', e => setDocs(JSON.parse((e as MessageEvent).data)));
-    return () => es.close();
-  }, [load]);
-  return { docs, reload: load };
-}
-
-export async function fetchDirectory(): Promise<DirectoryPayload> {
-  const r = await fetch('/api/directory');
-  if (!r.ok) throw new Error(String(r.status));
-  return r.json();
-}
-
-export async function post<T = unknown>(url: string, body?: unknown): Promise<T> {
-  const r = await fetch(url, {
-    method: 'POST',
-    headers: { 'X-MBC-Console': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const isForm = body instanceof FormData;
+  const r = await fetch(path, {
+    method,
+    headers: method === 'GET' ? {} : { 'X-M03-Console': '1', ...(body === undefined || isForm ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
-  if (!r.ok) throw new Error(`${r.status}`);
-  return r.json() as Promise<T>;
+  const text = await r.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!r.ok) throw new Error((data && (data.detail || data.error)) || `HTTP ${r.status}`);
+  return data as T;
 }
 
-export async function patch<T = unknown>(url: string, body: unknown): Promise<T> {
-  const r = await fetch(url, {
-    method: 'PATCH',
-    headers: { 'X-MBC-Console': '1', 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) throw new Error(`${r.status}`);
-  return r.json() as Promise<T>;
-}
-
-export async function del(url: string): Promise<void> {
-  const r = await fetch(url, { method: 'DELETE', headers: { 'X-MBC-Console': '1' } });
-  if (!r.ok && r.status !== 204) throw new Error(`${r.status}`);
-}
-
-export async function uploadDocuments(files: File[]): Promise<DocumentsPayload['docs']> {
-  const fd = new FormData();
-  for (const f of files) fd.append('files', f);
-  const r = await fetch('/api/documents', { method: 'POST', headers: { 'X-MBC-Console': '1' }, body: fd });
-  if (!r.ok) throw new Error(String(r.status));
-  const j = await r.json() as { docs: DocumentsPayload['docs'] };
-  return j.docs;
-}
-
-/** Must be called synchronously inside the click handler, or popup blockers will stop it (UX-SPEC §3.4). */
-export function openCallWindow(crewKey: string, mode: 'briefing' | 'callup', line: Line = 'operational'): Window | null {
-  const callId = crypto.randomUUID();
-  const w = window.open(`/call.html?id=${callId}&line=${line}`, `mbc-call-${callId}`, 'popup,width=480,height=760');
-  if (w) void post('/api/calls', { callId, crewKey, mode, line }).catch(() => { /* the window shows its own error */ });
-  return w;
-}
-
-export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', hour12: false });
-export const hhmmss = (iso: string) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-export function ago(iso: string, now: number) {
-  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  return s < 60 ? `${s}s ago` : `${Math.floor(s / 60)} min ago`;
-}
-export function formatDateTime(iso: string) {
-  return new Date(iso).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
-}
+export const ROLE: Record<string, string> = {
+  pilot: 'Pilot', navigator: 'Navigator', copilot: 'Co-pilot', loadmaster: 'Loadmaster', hoist_operator: 'Hoist operator',
+  commander: 'Mission commander', municipal_manager: 'Municipal shift manager', police_liaison: 'Police liaison', ems_coordinator: 'EMS coordinator', civil_defense_officer: 'Civil Defense officer', standby_navigator: 'Standby navigator', standby_pilot: 'Standby pilot', standby_copilot: 'Standby co-pilot',
+};
+export const roleOf = (r: string) => ROLE[r] ?? r.replace(/_/g, ' ');
+export const LINE: Record<string, string> = { operational: 'Operational line', civilian: 'Personal phone', unknown: 'Unknown number' };
+export const hhmm = (iso?: string) => (iso ? iso.slice(11, 16) || iso.slice(0, 5) : '');

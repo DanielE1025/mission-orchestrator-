@@ -1,9 +1,0 @@
-id,parameter,applies_to,phase,threshold,unit,severity,text
-XWIND,crosswind,home|alternate,takeoff|landing,25,kt,critical,Crosswind above 25 kt exceeds the unit limit for takeoff and landing
-GUST,gust,home|alternate|target_area,any,35,kt,warning,Gusts above 35 kt: formation and photography pass degraded
-VIS_TGT,visibility,target_area,target,5,km,critical,Visibility below 5 km at the target area is the mission abort criterion
-VIS_FIELD,visibility,home|alternate,landing,5,km,critical,Visibility below 5 km at a landing field requires the alternate or a delay
-CLOUD_TGT,cloud,target_area,target,85,%,warning,Cloud cover above 85 percent over Alpha degrades aerial photography
-STORM,thunderstorm,home|alternate|target_area,any,1,flag,critical,Thunderstorm forecast: no-go until cleared by the weather officer
-RAIN,precipitation,home|alternate,landing,2,mm,warning,Precipitation above 2 mm per hour on landing: wet runway procedures
-DUST,dust,target_area,target,150,µg/m³,warning,Desert dust above 150 µg/m³ over Alpha reduces visibility and image quality

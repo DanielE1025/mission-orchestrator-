@@ -1,0 +1,233 @@
+{
+ "id": "m1",
+ "code": "SD-01",
+ "name": "Operation Silver Dawn",
+ "kind": "Two-ship strike training exercise",
+ "summary": "Two aircraft fly in formation from Ramon Airbase to the Alpha range, carry out a simulated strike on the range target with inert practice munitions, and return to Ramon.",
+ "date_label": "Tonight",
+ "report_time": "17:00",
+ "report_place": "the squadron briefing room at Ramon Airbase",
+ "takeoff": "18:30",
+ "landing": "20:50",
+ "base": "Ramon Airbase",
+ "accent": "#3b82f6",
+ "limits": {
+  "max_wind_kt": 30,
+  "min_visibility_km": 5
+ },
+ "points": [
+  {
+   "place": "Ramon Airbase",
+   "event": "takeoff",
+   "time": "18:30",
+   "key_point": true,
+   "role": "base"
+  },
+  {
+   "place": "Mitzpe Ramon",
+   "event": "checkpoint Pine",
+   "time": "18:50",
+   "role": "waypoint"
+  },
+  {
+   "place": "Hatzeva",
+   "event": "checkpoint Cypress",
+   "time": "19:10",
+   "role": "waypoint"
+  },
+  {
+   "name": "Alpha exercise area",
+   "aliases": [
+    "alpha",
+    "the target",
+    "target area",
+    "range target",
+    "alpha area"
+   ],
+   "group": "alpha",
+   "lat": 30.42,
+   "lon": 35.12,
+   "public": false,
+   "event": "time on target",
+   "time": "19:30",
+   "key_point": true,
+   "role": "target"
+  },
+  {
+   "place": "Ovda Airbase",
+   "event": "alternate",
+   "time": "20:50",
+   "role": "alternate"
+  }
+ ],
+ "roster": [
+  {
+   "key": "P-241",
+   "name": "Capt. Daniel Carter",
+   "first": "Daniel",
+   "role": "pilot",
+   "aircraft": "241",
+   "flight": "Silver 1",
+   "lead": true,
+   "callsign": "Raven",
+   "partner": "N-241",
+   "pronoun": "he",
+   "report": "17:00",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "N-241",
+   "name": "Capt. Maya Brooks",
+   "first": "Maya",
+   "role": "navigator",
+   "aircraft": "241",
+   "flight": "Silver 1",
+   "callsign": "Comet",
+   "partner": "P-241",
+   "pronoun": "she",
+   "report": "17:00",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "P-255",
+   "name": "Capt. Ethan Cole",
+   "first": "Ethan",
+   "role": "pilot",
+   "aircraft": "255",
+   "flight": "Silver 2",
+   "callsign": "Bishop",
+   "partner": "N-255",
+   "pronoun": "he",
+   "report": "17:00",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "N-255",
+   "name": "Lt. Ryan Hayes",
+   "first": "Ryan",
+   "role": "navigator",
+   "aircraft": "255",
+   "flight": "Silver 2",
+   "callsign": "Tango",
+   "partner": "P-255",
+   "pronoun": "he",
+   "report": "17:00",
+   "lines": [
+    "civilian"
+   ]
+  },
+  {
+   "key": "CMD-1",
+   "name": "Lt Col Ron Mitchell",
+   "first": "Ron",
+   "role": "commander",
+   "flight": "Command",
+   "callsign": "Lighthouse",
+   "pronoun": "he",
+   "report": "16:45",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "SN-1",
+   "name": "Capt. Nora Adler",
+   "first": "Nora",
+   "role": "standby_navigator",
+   "covers": "navigator",
+   "standby": true,
+   "callsign": "Willow",
+   "pronoun": "she",
+   "report": "17:10",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  },
+  {
+   "key": "SP-1",
+   "name": "Capt. Grant Ross",
+   "first": "Grant",
+   "role": "standby_pilot",
+   "covers": "pilot",
+   "standby": true,
+   "callsign": "Granite",
+   "pronoun": "he",
+   "report": "17:10",
+   "lines": [
+    "operational",
+    "civilian"
+   ]
+  }
+ ],
+ "register_issues": [
+  {
+   "id": "CREW-01",
+   "severity": "critical",
+   "title": "Night currency lapses before landing",
+   "detail": "Lt. Ryan Hayes' night-landing currency lapses at 20:00, before the 20:50 planned landing; he is also at 11.8 duty hours against a 10-hour limit by landing",
+   "source": "crew duty and qualification records",
+   "concerns": [
+    "N-255",
+    "P-255"
+   ],
+   "command_only": true
+  },
+  {
+   "id": "AC-01",
+   "severity": "warning",
+   "title": "Landing light inoperative on aircraft 255",
+   "detail": "Aircraft 255 has its left landing light inoperative (deferred defect) and lands after sunset",
+   "source": "fleet register",
+   "concerns": [
+    "P-255",
+    "N-255"
+   ]
+  },
+  {
+   "id": "NOTAM-01",
+   "severity": "warning",
+   "title": "Runway works at the alternate",
+   "detail": "Ovda Airbase runway shortened by works from 20:00 to 23:00, inside the landing window",
+   "source": "NOTAM / airspace bookings",
+   "concerns": []
+  },
+  {
+   "id": "AIR-01",
+   "severity": "info",
+   "title": "Range booking fits",
+   "detail": "The Alpha range booking covers time on target with a 16-minute margin",
+   "source": "airspace bookings",
+   "concerns": []
+  }
+ ],
+ "logistics": "Report at 17:00 to the squadron briefing room at Ramon Airbase (commander 16:45). Bring ID and flight gear; helmets are issued at squadron stores. Operations desk: Ramon operations, extension 4100. Parking: north gate lot.",
+ "contacts": [
+  {
+   "name": "Operations desk",
+   "detail": "Ramon operations, ext. 4100"
+  },
+  {
+   "name": "Maintenance Control",
+   "detail": "ext. 4170"
+  }
+ ],
+ "profile": "strike_training",
+ "areas": [
+  "ramon",
+  "mitzpe",
+  "arava",
+  "alpha",
+  "ovda"
+ ]
+}
