@@ -1,0 +1,12 @@
+{
+  "agent_id": "a1e3af37-90b6-4d8f-a860-5f2d67079396",
+  "saved_at": "2026-11-26",
+  "path": "agent_metadata.model_configs.tts_config",
+  "tts_config": {
+    "model": "sonic-3.6",
+    "speed": 1.5,
+    "voice": "694f9389-aac1-45b6-b726-9d9369183238",
+    "emotion": "neutral",
+    "language": "en"
+  }
+}
